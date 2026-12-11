@@ -1,0 +1,112 @@
+import { z } from 'zod';
+
+export const ADMIN_PRODUCT_PAGE_SIZE = 20;
+export const ADMIN_PRODUCT_MAX_PAGE_SIZE = 50;
+
+const sortFields = ['updatedAt', 'createdAt', 'priceUsd', 'name', 'sku'] as const;
+const sortOrders = ['asc', 'desc'] as const;
+
+export const adminProductListInputSchema = z.object({
+  page: z.number().int().min(1).max(10_000).default(1),
+  limit: z.number().int().min(1).max(ADMIN_PRODUCT_MAX_PAGE_SIZE).default(ADMIN_PRODUCT_PAGE_SIZE),
+  q: z.string().trim().max(120).optional(),
+  categoryId: z.uuid().optional(),
+  brandId: z.uuid().optional(),
+  condition: z.enum(['NEW', 'USED']).optional(),
+  active: z.boolean().optional(),
+  sort: z.enum(sortFields).default('updatedAt'),
+  order: z.enum(sortOrders).default('desc'),
+});
+
+export const adminProductCreateSchema = z.object({
+  sku: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/),
+  slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  nameAr: z.string().trim().min(1).max(200),
+  nameEn: z.string().trim().min(1).max(200),
+  priceUsdCents: z.number().int().min(0).max(100_000_000),
+  categoryId: z.uuid(),
+  brandId: z.uuid(),
+}).strict();
+
+export type AdminProductCreateInput = z.infer<typeof adminProductCreateSchema>;
+
+export const adminProductUpdateSchema = z.object({
+  id: z.uuid(),
+  expectedUpdatedAt: z.string().datetime({ offset: true }),
+  sku: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/).optional(),
+  slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+  nameAr: z.string().trim().min(1).max(200).optional(),
+  nameEn: z.string().trim().min(1).max(200).optional(),
+  descriptionAr: z.string().trim().min(1).max(10_000).optional(),
+  descriptionEn: z.string().trim().min(1).max(10_000).optional(),
+  condition: z.enum(['NEW', 'USED']).optional(),
+  stockStatus: z.enum(['IN_STOCK', 'OUT_OF_STOCK', 'ON_REQUEST']).optional(),
+  isActive: z.boolean().optional(),
+  categoryId: z.uuid().optional(),
+  brandId: z.uuid().optional(),
+}).strict().refine((input) => Object.keys(input).some((key) => !['id', 'expectedUpdatedAt'].includes(key)), {
+  message: 'At least one editable field is required.',
+});
+
+export type AdminProductUpdateInput = z.infer<typeof adminProductUpdateSchema>;
+
+export type AdminProductListInput = z.input<typeof adminProductListInputSchema>;
+export type NormalizedAdminProductListInput = z.output<typeof adminProductListInputSchema> & {
+  skip: number;
+};
+
+function finiteNumber(value: string | null) {
+  if (!value?.trim()) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function boundedInteger(value: string | null, fallback: number, maximum: number) {
+  const parsed = finiteNumber(value);
+  if (parsed === undefined || parsed < 1) return fallback;
+  return Math.min(Math.trunc(parsed), maximum);
+}
+
+function parsedValue<T>(schema: z.ZodType<T>, value: string | null): T | undefined {
+  if (!value?.trim()) return undefined;
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** Invalid optional filters are ignored; pagination and sorting fall back safely. */
+export function adminProductListInputFromSearchParams(params: URLSearchParams): AdminProductListInput {
+  const q = params.get('q')?.trim().replace(/\s+/gu, ' ');
+  const active = parsedValue(z.enum(['true', 'false']), params.get('active'));
+  return {
+    page: boundedInteger(params.get('page'), 1, 10_000),
+    limit: boundedInteger(params.get('limit'), ADMIN_PRODUCT_PAGE_SIZE, ADMIN_PRODUCT_MAX_PAGE_SIZE),
+    ...(q ? { q } : {}),
+    ...(parsedValue(z.uuid(), params.get('categoryId')) ? { categoryId: parsedValue(z.uuid(), params.get('categoryId')) } : {}),
+    ...(parsedValue(z.uuid(), params.get('brandId')) ? { brandId: parsedValue(z.uuid(), params.get('brandId')) } : {}),
+    ...(parsedValue(z.enum(['NEW', 'USED']), params.get('condition')) ? { condition: parsedValue(z.enum(['NEW', 'USED']), params.get('condition')) } : {}),
+    ...(active !== undefined ? { active: active === 'true' } : {}),
+    ...(parsedValue(z.enum(sortFields), params.get('sort')) ? { sort: parsedValue(z.enum(sortFields), params.get('sort')) } : {}),
+    ...(parsedValue(z.enum(sortOrders), params.get('order')) ? { order: parsedValue(z.enum(sortOrders), params.get('order')) } : {}),
+  };
+}
+
+export function adminProductReferencesRequested(params: URLSearchParams) {
+  return params.get('includeReferences') === 'true';
+}
+
+export function normalizeAdminProductListInput(
+  input: AdminProductListInput = {},
+): NormalizedAdminProductListInput {
+  const parsed = adminProductListInputSchema.parse(input);
+  return { ...parsed, skip: (parsed.page - 1) * parsed.limit };
+}
+
+export function adminProductPagination(total: number, page: number, limit: number) {
+  const totalPages = Math.ceil(total / limit);
+  return {
+    page: totalPages > 0 ? Math.min(page, totalPages) : 1,
+    limit,
+    total,
+    totalPages,
+  };
+}

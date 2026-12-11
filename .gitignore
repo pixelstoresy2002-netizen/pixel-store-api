@@ -1,0 +1,40 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+*.tsbuildinfo
+.playwright-cli/
+*.zip
+.aistudio/
+pixel-store-post-fix-review/
+pixel-store-visual-review/
+.env*
+# Dependencies
+/node_modules/
+
+# Build output
+/.next/
+/out/
+/dist/
+
+# Environment files
+.env*
+!.env.example
+
+# Generated Prisma Client
+/src/generated/prisma/
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs
+*.log
+# Prisma Client is generated locally from prisma/schema.prisma.
+/src/generated/prisma/
+!.env.example
+/project-gallary
