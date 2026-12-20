@@ -1,0 +1,173 @@
+const jsonResponse = (description: string) => ({
+  description,
+  content: {
+    'application/json': {
+      schema: { $ref: '#/components/schemas/SuccessEnvelope' },
+    },
+  },
+});
+
+const errorResponse = (description: string) => ({
+  description,
+  content: {
+    'application/json': {
+      schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+      examples: {
+        error: { value: { requestId: '7d6e7b47-1234-4567-8901-abcdef012345', error: { code: 'VALIDATION_ERROR', message: 'Request fields are invalid.' } } },
+      },
+    },
+  },
+});
+
+const identifier = { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 120 };
+const requestIdHeader = { 'x-request-id': { schema: { type: 'string', format: 'uuid' }, description: 'Server-generated request correlation ID.' } };
+
+/** Kept as a local data object so the docs route and machine endpoint always agree. */
+export const openapiDocument = {
+  openapi: '3.1.0',
+  info: {
+    title: 'Pixel Store API',
+    version: '1.0.0',
+    description: 'Public catalog and store-content API plus protected Better Auth Admin operations. All JSON errors use `{ requestId, error: { code, message } }`.',
+  },
+  servers: [
+    { url: 'https://api.pixelstoreonline.com', description: 'Production' },
+    { url: 'http://localhost:3000', description: 'Local API (configure the port to match the local API process)' },
+  ],
+  tags: [
+    { name: 'Public', description: 'Unauthenticated storefront reads and customer interest submission.' },
+    { name: 'Admin', description: 'Allowlisted Better Auth Admin session required. Documentation is read-only.' },
+    { name: 'Authentication', description: 'Better Auth provider integration.' },
+  ],
+  paths: {
+    '/api/health': {
+      get: { tags: ['Public'], summary: 'Liveness check', responses: { 200: { description: 'API process is live.', content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { const: 'ok' } } } } } } } },
+    },
+    '/api/catalog': {
+      get: {
+        tags: ['Public'], summary: 'List visible catalog products',
+        parameters: [
+          { name: 'q', in: 'query', schema: { type: 'string', maxLength: 120 } },
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 10000, default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 24 } },
+          { name: 'category', in: 'query', schema: identifier }, { name: 'subcategory', in: 'query', schema: identifier },
+          { name: 'brand', in: 'query', style: 'form', explode: true, schema: { type: 'array', items: identifier } },
+          { name: 'useCase', in: 'query', schema: identifier },
+          { name: 'condition', in: 'query', schema: { type: 'string', enum: ['NEW', 'USED'] } },
+          { name: 'availability', in: 'query', schema: { type: 'string', enum: ['IN_STOCK', 'OUT_OF_STOCK', 'ON_REQUEST'] } },
+          { name: 'minPriceUsd', in: 'query', description: 'Non-negative USD decimal with at most two fractional digits.', schema: { type: 'string', pattern: '^\\d+(?:\\.\\d{1,2})?$' } },
+          { name: 'maxPriceUsd', in: 'query', description: 'Non-negative USD decimal with at most two fractional digits.', schema: { type: 'string', pattern: '^\\d+(?:\\.\\d{1,2})?$' } },
+          { name: 'sort', in: 'query', schema: { type: 'string', enum: ['price-asc', 'price-desc', 'newest'] } },
+          { name: 'bestSeller', in: 'query', schema: { const: '1' } }, { name: 'newArrival', in: 'query', schema: { const: '1' } }, { name: 'onlyOffers', in: 'query', schema: { const: '1' } },
+          { name: 'attribute', in: 'query', description: 'Repeat `attribute={attributeDefinitionId}:{attributeValueId}`. Multiple values for one definition are ORed; different definitions are ANDed. Maximum 20 pairs across 10 definitions.', style: 'form', explode: true, schema: { type: 'array', maxItems: 20, items: { type: 'string', pattern: '^[0-9a-fA-F-]+:[0-9a-fA-F-]+$' } } },
+        ],
+        responses: { 200: jsonResponse('Visible products, pagination, and bounded attribute filter metadata.'), 503: errorResponse('Catalog unavailable.') },
+      },
+    },
+    '/api/products/{slug}': {
+      get: {
+        tags: ['Public'], summary: 'Get a visible product by canonical public slug',
+        parameters: [{ name: 'slug', in: 'path', required: true, schema: identifier }],
+        responses: { 200: jsonResponse('Product detail with authoritative USD-cent pricing and, when active, the effective offer.'), 404: errorResponse('Visible product not found.'), 503: errorResponse('Product unavailable.') },
+      },
+    },
+    '/api/content': {
+      get: {
+        tags: ['Public'], summary: 'Read public reference, homepage, offer, service, and store content',
+        parameters: [{ name: 'section', in: 'query', description: 'Repeat to request only selected sections; omitted returns all.', style: 'form', explode: true, schema: { type: 'array', items: { type: 'string', enum: ['catalog', 'homepage', 'offers', 'services', 'settings'] } } }],
+        responses: { 200: jsonResponse('Only active/visible public content. Settings contain the authoritative integer USD/SYP rate and approved contact information.'), 503: errorResponse('Public content unavailable.') },
+      },
+    },
+    '/api/services/{slug}': {
+      get: {
+        tags: ['Public'], summary: 'Get an active service by slug',
+        parameters: [{ name: 'slug', in: 'path', required: true, schema: identifier }],
+        responses: { 200: jsonResponse('Service detail and up to five ordered public images.'), 404: errorResponse('Active service not found.'), 503: errorResponse('Service unavailable.') },
+      },
+    },
+    '/api/customer-interest': {
+      post: {
+        tags: ['Public'], summary: 'Submit customer interest for a product',
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/CustomerInterestInput' } } } },
+        responses: { 201: jsonResponse('Interest request accepted.'), 400: errorResponse('Invalid JSON or request fields.'), 404: errorResponse('Product unavailable.'), 409: errorResponse('Recent duplicate request.'), 503: errorResponse('Submission unavailable.') },
+      },
+    },
+    '/api/auth/{path}': {
+      get: { tags: ['Authentication'], summary: 'Better Auth GET handler', parameters: [{ name: 'path', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Provider-defined Better Auth response.' }, 503: { description: 'Authentication environment is not configured.' } } },
+      post: { tags: ['Authentication'], summary: 'Better Auth POST handler', description: 'Provider-defined request schema. Browser callers must originate from a configured trusted Admin origin.', parameters: [{ name: 'path', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Provider-defined Better Auth response.' }, 403: { description: 'Untrusted origin.' }, 503: { description: 'Authentication environment is not configured.' } } },
+    },
+    '/api/admin/products': {
+      get: {
+        tags: ['Admin'], summary: 'List products for Admin', security: [{ betterAuthCookie: [] }],
+        parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 10000 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }, { name: 'q', in: 'query', schema: { type: 'string', maxLength: 120 } }, { name: 'categoryId', in: 'query', schema: { type: 'string', format: 'uuid' } }, { name: 'brandId', in: 'query', schema: { type: 'string', format: 'uuid' } }, { name: 'condition', in: 'query', schema: { type: 'string', enum: ['NEW', 'USED'] } }, { name: 'active', in: 'query', schema: { type: 'boolean' } }, { name: 'includeReferences', in: 'query', schema: { type: 'boolean' } }],
+        responses: { 200: jsonResponse('Admin product list. Each item includes a variant configuration, including archived values when present.'), 401: errorResponse('No valid session.'), 403: errorResponse('Authenticated user is not allowlisted.'), 503: errorResponse('Products unavailable.') },
+      },
+      post: {
+        tags: ['Admin'], summary: 'Create a basic product', description: 'Disabled in documentation execution. Requires an allowlisted Better Auth session and an exact `ADMIN_ALLOWED_ORIGINS` browser origin.', security: [{ betterAuthCookie: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AdminProductCreateInput' } } } },
+        responses: { 201: jsonResponse('Created product.'), 400: errorResponse('Invalid JSON or product fields.'), 401: errorResponse('No valid session.'), 403: errorResponse('Origin or Admin access denied.'), 404: errorResponse('Category or brand missing.'), 409: errorResponse('SKU or slug conflict.'), 503: errorResponse('Product could not be created.') },
+      },
+      patch: {
+        tags: ['Admin'], summary: 'Update permitted product metadata or its complete single-axis variant configuration', description: 'Disabled in documentation execution. `expectedUpdatedAt` provides optimistic concurrency. Variant writes are atomic. Variant-enabled products must remain inactive until the public variant release.', security: [{ betterAuthCookie: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AdminProductUpdateInput' } } } },
+        responses: { 200: jsonResponse('Updated product.'), 400: errorResponse('Invalid JSON, metadata, or variant fields.'), 401: errorResponse('No valid session.'), 403: errorResponse('Origin or Admin access denied.'), 404: errorResponse('Product, reference, or product-owned image missing.'), 409: errorResponse('Stale version, SKU/slug conflict, enabled offer conflict, unsafe public activation, or unsafe variant disable.'), 503: errorResponse('Product could not be updated.') },
+      },
+    },
+    '/api/admin/customer-requests': {
+      get: {
+        tags: ['Admin'], summary: 'List customer requests', security: [{ betterAuthCookie: [] }],
+        parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 10000 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }, { name: 'status', in: 'query', schema: { type: 'string', enum: ['NEW', 'CONTACTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] } }, { name: 'q', in: 'query', schema: { type: 'string', maxLength: 120 } }],
+        responses: { 200: jsonResponse('Customer request list.'), 401: errorResponse('No valid session.'), 403: errorResponse('Authenticated user is not allowlisted.'), 503: errorResponse('Requests unavailable.') },
+      },
+      patch: {
+        tags: ['Admin'], summary: 'Update request status or internal notes', description: 'Disabled in documentation execution. Requires an allowlisted Better Auth session and exact Admin origin.', security: [{ betterAuthCookie: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AdminCustomerRequestUpdateInput' } } } },
+        responses: { 200: jsonResponse('Updated request.'), 400: errorResponse('Invalid JSON or update fields.'), 401: errorResponse('No valid session.'), 403: errorResponse('Origin or Admin access denied.'), 404: errorResponse('Request missing.'), 409: errorResponse('Stale version.'), 503: errorResponse('Request update unavailable.') },
+      },
+    },
+  },
+  components: {
+    securitySchemes: {
+      betterAuthCookie: { type: 'apiKey', in: 'cookie', name: 'pixel-store-admin.session_token', description: 'HttpOnly cookie issued by Better Auth on the API origin. Browser clients must use `credentials: include`.' },
+    },
+    schemas: {
+      SuccessEnvelope: { type: 'object', required: ['requestId', 'data'], properties: { requestId: { type: 'string', format: 'uuid' }, data: {} } },
+      ErrorEnvelope: { type: 'object', required: ['requestId', 'error'], properties: { requestId: { type: 'string', format: 'uuid' }, error: { type: 'object', required: ['code', 'message'], properties: { code: { type: 'string' }, message: { type: 'string' } } } } },
+      CustomerInterestInput: { type: 'object', additionalProperties: false, required: ['productId', 'customerName', 'customerPhone', 'note'], properties: { productId: { type: 'string', format: 'uuid' }, variantId: { type: 'string', format: 'uuid', description: 'Required only for variant-enabled product families.' }, customerName: { type: 'string', minLength: 2, maxLength: 100 }, customerPhone: { type: 'string', minLength: 7, maxLength: 32, pattern: '^[0-9+\\s().-]+$' }, note: { type: 'string', maxLength: 1000 } }, example: { productId: '11111111-1111-4111-8111-111111111111', variantId: '22222222-2222-4222-8222-222222222222', customerName: 'Demo Customer', customerPhone: '+963900000000', note: 'Synthetic documentation example.' } },
+      AdminProductCreateInput: { type: 'object', additionalProperties: false, required: ['slug', 'nameAr', 'priceUsdCents', 'categoryId', 'brandId'], properties: { sku: { type: 'string', maxLength: 100, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'Optional legacy/internal override. Omit to generate a server-owned SKU.' }, slug: identifier, nameAr: { type: 'string', maxLength: 200 }, nameEn: { type: ['string', 'null'], maxLength: 200, description: 'Optional; empty text normalizes to null.' }, descriptionAr: { type: 'string', maxLength: 10000, description: 'Optional on initial creation; defaults to nameAr.' }, descriptionEn: { type: ['string', 'null'], maxLength: 10000, description: 'Optional; omitted or empty text normalizes to null.' }, priceUsdCents: { type: 'integer', minimum: 0, maximum: 100000000 }, categoryId: { type: 'string', format: 'uuid' }, brandId: { type: 'string', format: 'uuid' } }, example: { slug: 'gaming-laptop-16', nameAr: 'حاسوب ألعاب 16 بوصة', priceUsdCents: 129900, categoryId: '550e8400-e29b-41d4-a716-446655440001', brandId: '550e8400-e29b-41d4-a716-446655440002' } },
+      AdminProductUpdateInput: { type: 'object', additionalProperties: false, required: ['id', 'expectedUpdatedAt'], properties: { id: { type: 'string', format: 'uuid' }, expectedUpdatedAt: { type: 'string', format: 'date-time' }, sku: { type: 'string', maxLength: 100 }, slug: identifier, nameAr: { type: 'string', maxLength: 200 }, nameEn: { type: ['string', 'null'], maxLength: 200, description: 'Omit to retain; null or empty string clears.' }, descriptionAr: { type: 'string', maxLength: 10000 }, descriptionEn: { type: ['string', 'null'], maxLength: 10000, description: 'Omit to retain; null or empty string clears.' }, condition: { type: 'string', enum: ['NEW', 'USED'] }, stockStatus: { type: 'string', enum: ['IN_STOCK', 'OUT_OF_STOCK', 'ON_REQUEST'] }, isActive: { type: 'boolean' }, categoryId: { type: 'string', format: 'uuid' }, brandId: { type: 'string', format: 'uuid' }, variantConfiguration: { $ref: '#/components/schemas/AdminProductVariantConfiguration' }, attributeConfiguration: { $ref: '#/components/schemas/AdminProductAttributeConfiguration' } }, description: 'Supply at least one editable property in addition to id and expectedUpdatedAt.' },
+      AdminProductVariantValue: { type: 'object', additionalProperties: false, required: ['value', 'priceUsdCents', 'stockStatus', 'sortOrder', 'isActive'], properties: { id: { type: 'string', format: 'uuid', description: 'Existing stable variant ID. Omit only to create a new value.' }, value: { type: 'string', minLength: 1, maxLength: 120 }, priceUsdCents: { type: 'integer', minimum: 0, maximum: 100000000, description: 'Authoritative USD cents.' }, stockStatus: { type: 'string', enum: ['IN_STOCK', 'OUT_OF_STOCK', 'ON_REQUEST'] }, imageId: { type: ['string', 'null'], format: 'uuid', description: 'Optional ProductImage ID belonging to this product.' }, sortOrder: { type: 'integer', minimum: 0, maximum: 10000 }, isActive: { type: 'boolean', description: 'False archives the stable variant.' } } },
+      AdminProductVariantConfiguration: { oneOf: [
+        { type: 'object', additionalProperties: false, required: ['enabled', 'axisName', 'variants'], properties: { enabled: { const: true }, axisName: { type: 'string', minLength: 1, maxLength: 80 }, variants: { type: 'array', minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/AdminProductVariantValue' } } } },
+        { type: 'object', additionalProperties: false, required: ['enabled'], properties: { enabled: { const: false }, variants: { type: 'array', maxItems: 100, items: { $ref: '#/components/schemas/AdminProductVariantValue' } } } },
+      ] },
+      AdminProductAttribute: { type: 'object', additionalProperties: false, required: ['nameAr', 'valueAr', 'sortOrder'], properties: { id: { type: 'string', format: 'uuid', description: 'Existing ProductAttribute association id. Omit to add an association.' }, nameAr: { type: 'string', minLength: 1, maxLength: 80 }, nameEn: { type: ['string', 'null'], maxLength: 80 }, valueAr: { type: 'string', minLength: 1, maxLength: 160 }, valueEn: { type: ['string', 'null'], maxLength: 160 }, sortOrder: { type: 'integer', minimum: 0, maximum: 10000 } } },
+      AdminProductAttributeConfiguration: { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', maxItems: 40, items: { $ref: '#/components/schemas/AdminProductAttribute' } } }, description: 'Complete product-owned association list. Omitted existing association IDs are removed; shared definitions and values remain intact.' },
+      AdminCustomerRequestUpdateInput: { type: 'object', additionalProperties: false, required: ['id', 'expectedUpdatedAt'], properties: { id: { type: 'string', format: 'uuid' }, expectedUpdatedAt: { type: 'string', format: 'date-time' }, status: { type: 'string', enum: ['NEW', 'CONTACTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] }, adminNotes: { type: ['string', 'null'], maxLength: 2000 } }, description: 'Supply status and/or adminNotes.' },
+    },
+  },
+} as const;
+
+/** Lightweight structural validation keeps the generated OpenAPI endpoint from serving a malformed document. */
+export function validateOpenApiDocument(document: unknown): document is typeof openapiDocument {
+  if (!document || typeof document !== 'object') return false;
+  const candidate = document as {
+    openapi?: unknown;
+    info?: { title?: unknown; version?: unknown };
+    paths?: Record<string, Record<string, { responses?: unknown }>>;
+  };
+  const requiredOperations = [
+    ['/api/health', 'get'], ['/api/catalog', 'get'], ['/api/products/{slug}', 'get'],
+    ['/api/content', 'get'], ['/api/services/{slug}', 'get'], ['/api/customer-interest', 'post'],
+    ['/api/auth/{path}', 'get'], ['/api/auth/{path}', 'post'], ['/api/admin/products', 'get'],
+    ['/api/admin/products', 'post'], ['/api/admin/products', 'patch'],
+    ['/api/admin/customer-requests', 'get'], ['/api/admin/customer-requests', 'patch'],
+  ];
+  return candidate.openapi === '3.1.0'
+    && typeof candidate.info?.title === 'string'
+    && typeof candidate.info?.version === 'string'
+    && Boolean(candidate.paths && typeof candidate.paths === 'object')
+    && requiredOperations.every(([path, method]) => Boolean(candidate.paths?.[path]?.[method]?.responses));
+}
+
+export const openApiResponseHeaders = requestIdHeader;

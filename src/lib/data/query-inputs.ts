@@ -31,6 +31,7 @@ export interface ProductListQueryInput {
   bestSeller?: boolean;
   newArrival?: boolean;
   featured?: boolean;
+  attributeFilters?: Array<{ definitionId: string; valueId: string }>;
 }
 
 export interface NormalizedProductListQuery {
@@ -55,6 +56,7 @@ export interface NormalizedProductListQuery {
   bestSeller?: boolean;
   newArrival?: boolean;
   featured?: boolean;
+  attributeFilters: Array<{ definitionId: string; valueIds: string[] }>;
 }
 
 export interface ListQueryInput {
@@ -84,6 +86,7 @@ const PRODUCT_SORTS = new Set<ProductListSort>([
 ]);
 const CONDITIONS = new Set(['NEW', 'USED']);
 const AVAILABILITIES = new Set(['IN_STOCK', 'OUT_OF_STOCK', 'ON_REQUEST']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 function normalizedIdentifiers(values: string[] | undefined) {
   return [...new Set((values ?? []).map(normalizeIdentifier).filter((value): value is string => Boolean(value)))];
@@ -91,6 +94,20 @@ function normalizedIdentifiers(values: string[] | undefined) {
 
 function normalizedValues<T extends string>(values: T[] | undefined, allowed: Set<string>) {
   return [...new Set((values ?? []).filter((value): value is T => allowed.has(value)))];
+}
+
+function normalizedAttributeFilters(values: ProductListQueryInput['attributeFilters']) {
+  const grouped = new Map<string, Set<string>>();
+  for (const filter of (values ?? []).slice(0, 20)) {
+    if (!UUID.test(filter.definitionId) || !UUID.test(filter.valueId)) continue;
+    const definitionId = filter.definitionId.toLocaleLowerCase('en-US');
+    const valueId = filter.valueId.toLocaleLowerCase('en-US');
+    const matched = grouped.get(definitionId) ?? new Set<string>();
+    if (matched.size < 20) matched.add(valueId);
+    grouped.set(definitionId, matched);
+    if (grouped.size >= 10) break;
+  }
+  return [...grouped.entries()].map(([definitionId, valueIds]) => ({ definitionId, valueIds: [...valueIds].sort() }));
 }
 
 function nonnegativeSafeInteger(value: number | undefined) {
@@ -141,6 +158,7 @@ export function normalizeProductListQuery(
   const availabilities = normalizedValues(input.availabilities, AVAILABILITIES);
   const minPriceUsdCents = nonnegativeSafeInteger(input.minPriceUsdCents);
   const maxPriceUsdCents = nonnegativeSafeInteger(input.maxPriceUsdCents);
+  const attributeFilters = normalizedAttributeFilters(input.attributeFilters);
 
   return {
     ...base,
@@ -160,5 +178,6 @@ export function normalizeProductListQuery(
     bestSeller: typeof input.bestSeller === 'boolean' ? input.bestSeller : undefined,
     newArrival: typeof input.newArrival === 'boolean' ? input.newArrival : undefined,
     featured: typeof input.featured === 'boolean' ? input.featured : undefined,
+    attributeFilters,
   };
 }

@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "npm run test:backend",
-    "test:backend": "node --experimental-strip-types --test src/lib/public-api-contract.test.ts src/lib/cors.test.ts src/lib/admin-api-origin.test.ts src/lib/admin-authorization.test.ts src/lib/auth-options.test.ts src/lib/auth-account-schema.test.ts src/lib/admin-request-contract.test.ts src/lib/admin-account-recovery.test.ts src/lib/admin-product-contract.test.ts src/lib/admin-product-mutation-contract.test.ts src/lib/data/admin-product-mutations.test.ts",
+    "test:backend": "node --experimental-strip-types --test src/lib/public-api-contract.test.ts src/lib/public-read-contract.test.ts src/lib/cors.test.ts src/lib/admin-api-origin.test.ts src/lib/auth-options.test.ts src/lib/auth-account-schema.test.ts src/lib/admin-request-contract.test.ts src/lib/admin-account-recovery.test.ts src/lib/admin-product-contract.test.ts src/lib/admin-product-mutation-contract.test.ts src/lib/customer-interest-core.test.ts src/lib/product-sku.test.ts src/lib/product-variants.test.ts src/lib/product-attributes.test.ts src/lib/data/admin-product-mutations.test.ts src/lib/data/admin-product-variants.test.ts src/lib/data/admin-product-attributes.test.ts src/lib/data/admin-request-paths.test.ts src/lib/data/catalog-queries.test.ts",
     "prisma:generate": "prisma generate",
     "db:seed": "prisma db seed",
     "admin:provision": "tsx scripts/provision-admin.ts",

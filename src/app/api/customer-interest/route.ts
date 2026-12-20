@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { submitCustomerInterest, type CustomerInterestInput } from '@/lib/customer-interest';
+import { customerInterestFailure, submitCustomerInterest, type CustomerInterestInput } from '@/lib/customer-interest';
 import { publicApiError, publicApiSuccess } from '@/lib/public-api-contract';
 
 export const dynamic = 'force-dynamic';
@@ -20,16 +20,23 @@ export async function POST(request: Request) {
 
   const result = await submitCustomerInterest(input);
   if (result.status === 'success') {
-    return json(publicApiSuccess(requestId, { status: 'success' }), requestId, 201);
+    return json(publicApiSuccess(requestId, { status: 'success', priceUsdCents: result.priceUsdCents, ...(result.variantId ? { variantId: result.variantId } : {}) }), requestId, 201);
   }
 
-  const response =
+  const response = customerInterestFailure(result.status);
+  const message =
     result.status === 'validation-error'
-      ? { status: 400, code: 'VALIDATION_ERROR', message: 'Request fields are invalid.' }
+      ? 'Request fields are invalid.'
       : result.status === 'duplicate'
-        ? { status: 409, code: 'DUPLICATE_REQUEST', message: 'A matching request was received recently.' }
+        ? 'A matching request was received recently.'
+        : result.status === 'variant-required'
+          ? 'Select a product variant.'
+          : result.status === 'variant-invalid'
+            ? 'The selected variant is invalid for this product.'
+            : result.status === 'variant-unavailable'
+              ? 'The selected variant is no longer requestable.'
         : result.status === 'unavailable'
-          ? { status: 404, code: 'PRODUCT_UNAVAILABLE', message: 'This product is not available.' }
-          : { status: 503, code: 'REQUEST_UNAVAILABLE', message: 'Request submission is temporarily unavailable.' };
-  return json(publicApiError(requestId, { code: response.code, message: response.message }), requestId, response.status);
+          ? 'This product is not available.'
+          : 'Request submission is temporarily unavailable.';
+  return json(publicApiError(requestId, { code: response.code, message }), requestId, response.httpStatus);
 }

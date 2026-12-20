@@ -22,6 +22,7 @@ export const adminProductSelect = {
   isActive: true,
   stockStatus: true,
   priceUsdCents: true,
+  variantAxisName: true,
   isBestSeller: true,
   isNewArrival: true,
   isFeatured: true,
@@ -34,6 +35,32 @@ export const adminProductSelect = {
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     take: 5,
     select: { id: true, url: true, altAr: true, altEn: true, sortOrder: true },
+  },
+  variants: {
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      value: true,
+      priceUsdCents: true,
+      stockStatus: true,
+      imageId: true,
+      sortOrder: true,
+      isActive: true,
+      createdAt: true,
+      updatedAt: true,
+      image: { select: { id: true, url: true } },
+    },
+  },
+  attributes: {
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      sortOrder: true,
+      createdAt: true,
+      updatedAt: true,
+      attributeDefinition: { select: { id: true, normalizedName: true, nameAr: true, nameEn: true } },
+      attributeValue: { select: { id: true, normalizedValue: true, valueAr: true, valueEn: true } },
+    },
   },
 } satisfies Prisma.ProductSelect;
 

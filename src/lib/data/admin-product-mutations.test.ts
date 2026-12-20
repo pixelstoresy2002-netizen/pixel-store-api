@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { adminProductCreateSchema } from '../admin-product-contract.ts';
 import { createAdminProductCore as createAdminProduct, updateAdminProductMetadataCore as updateAdminProductMetadata, type AdminProductTransactionRunner } from './admin-product-mutation-core.ts';
 import type { AdminProductTransactionClient } from './admin-product-mutations.ts';
 
@@ -28,6 +29,45 @@ test('creation validates references in its transaction and maps the created DTO'
   assert.deepEqual(calls, ['IN_STOCK']);
 });
 
+test('creation generates an internal SKU, retries a generated collision, and preserves supplied SKU compatibility', async () => {
+  const generated = ['PXL-GENERATED-A', 'PXL-GENERATED-B'];
+  const attemptedSkus: string[] = [];
+  let creates = 0;
+  const result = await createAdminProduct(adminProductCreateSchema.parse({
+    slug: 'arabic-first-product', nameAr: 'منتج عربي', nameEn: '', descriptionEn: '', priceUsdCents: 12345, categoryId: id, brandId: id,
+  }), runner({
+    category: { findUnique: async () => ({ id }) }, brand: { findUnique: async () => ({ id }) },
+    product: {
+      create: async (args: unknown) => {
+        const data = (args as { data: { sku: string; descriptionAr: string; descriptionEn: string | null } }).data;
+        attemptedSkus.push(data.sku);
+        assert.equal(data.descriptionAr, 'منتج عربي');
+        assert.equal(data.descriptionEn, null);
+        if (creates++ === 0) throw { code: 'P2002' };
+        return record({ sku: data.sku, nameAr: 'منتج عربي', nameEn: null, descriptionAr: 'منتج عربي', descriptionEn: null });
+      },
+      findUnique: async () => null,
+      updateMany: async () => ({ count: 0 }),
+    },
+  }), () => generated.shift() ?? 'PXL-UNEXPECTED');
+  assert.equal(result.kind, 'created');
+  assert.deepEqual(attemptedSkus, ['PXL-GENERATED-A', 'PXL-GENERATED-B']);
+  assert.equal(result.kind === 'created' && result.item.sku, 'PXL-GENERATED-B');
+  assert.equal(result.kind === 'created' && result.item.name.en, 'منتج عربي');
+
+  const explicitSkus: string[] = [];
+  const explicitDescriptions: Array<string | null> = [];
+  const explicit = await createAdminProduct({
+    sku: 'MERCHANT-SKU', slug: 'explicit-sku', nameAr: 'منتج', priceUsdCents: 1, categoryId: id, brandId: id,
+  }, runner({
+    category: { findUnique: async () => ({ id }) }, brand: { findUnique: async () => ({ id }) },
+    product: { create: async (args: unknown) => { const data = (args as { data: { sku: string; descriptionEn: string | null } }).data; explicitSkus.push(data.sku); explicitDescriptions.push(data.descriptionEn); return record({ sku: 'MERCHANT-SKU', nameEn: null, descriptionEn: null }); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
+  }), () => { throw new Error('must not generate when SKU was supplied'); });
+  assert.equal(explicit.kind, 'created');
+  assert.deepEqual(explicitSkus, ['MERCHANT-SKU']);
+  assert.deepEqual(explicitDescriptions, [null]);
+});
+
 test('creation returns reference and duplicate conflicts without unrelated writes', async () => {
   const missing = await createAdminProduct({ sku: 'P', slug: 'p', nameAr: 'أ', nameEn: 'P', priceUsdCents: 0, categoryId: id, brandId: id }, runner({
     category: { findUnique: async () => null }, brand: { findUnique: async () => ({ id }) }, product: { create: async () => { throw new Error('must not create'); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
@@ -52,8 +92,22 @@ test('PATCH condition, visibility, category and brand uses conditional update an
   assert.equal(result.kind, 'updated');
   assert.deepEqual(updateCalls[0].where, { id, updatedAt: later });
   assert.equal(updateCalls[0].data.priceUsdCents, undefined);
+  assert.equal(updateCalls[0].data.sku, undefined);
+  assert.equal(updateCalls[0].data.nameEn, undefined);
+  assert.equal(updateCalls[0].data.descriptionEn, undefined);
   assert.equal(updateCalls[0].data.categoryId, id);
   assert.equal(result.kind === 'updated' && result.item.condition, 'USED');
+});
+
+test('PATCH omission preserves English content while explicit empty input clears it', async () => {
+  const updates: Array<Record<string, unknown>> = [];
+  const input = { id, expectedUpdatedAt: later.toISOString(), nameEn: null, descriptionEn: null };
+  const result = await updateAdminProductMetadata(input, runner({
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: true }) },
+    product: { create: async () => record(), findUnique: async () => record(), updateMany: async (args: unknown) => { updates.push((args as { data: Record<string, unknown> }).data); return { count: 1 }; } },
+  }));
+  assert.equal(result.kind, 'updated');
+  assert.deepEqual(updates[0], { nameEn: null, descriptionEn: null });
 });
 
 test('PATCH returns not found, stale and inactive reference results before mutation', async () => {

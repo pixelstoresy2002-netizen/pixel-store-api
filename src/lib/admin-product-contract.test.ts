@@ -34,6 +34,7 @@ test('admin products keeps supported product metadata and ordered image metadata
   assert.equal(item.category.name.en, 'Laptops');
   assert.deepEqual(item.description, { ar: 'وصف', en: 'Description' });
   assert.deepEqual(item.images[0]?.alt, { ar: null, en: 'Alt' });
+  assert.deepEqual(item.variants, { enabled: false, axisName: null, items: [], representative: null });
   assert.equal(item.updatedAt, '2026-11-29T11:00:00.000Z');
 });
 

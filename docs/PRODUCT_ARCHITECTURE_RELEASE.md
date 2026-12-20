@@ -1,0 +1,55 @@
+# Product architecture release runbook
+
+## Owner approvals before any change
+
+Obtain approval for a maintenance window, confirmed non-production migration target, production backup/recovery ownership, API deployment, compatible Customer/Admin frontend releases, and later feature activation. Do not apply a database migration merely by deploying this repository.
+
+## Current schema verification and isolated migration rehearsal
+
+Follow [the isolated connection procedure](MIGRATION_REHEARSAL_CONNECTION.md)
+on an owner-confirmed non-production Neon branch. The root `.env` may point to
+production, so do not run bare Prisma migration commands for rehearsal:
+
+```powershell
+node scripts/migration-rehearsal.mjs preflight
+node scripts/migration-rehearsal.mjs status
+node scripts/migration-rehearsal.mjs deploy
+node scripts/migration-rehearsal.mjs status
+node scripts/migration-rehearsal.mjs diff
+```
+
+Verify the initial/account issuer migrations followed by variants, attributes, simplified product entry, and customer-request variant snapshots. Use synthetic data only. Pending migrations are forward-only: they add variant/attribute tables, make Product English fields nullable, and add nullable request snapshot columns. They preserve existing products, media, offers, auth tables, and request rows. Schedule DDL for a maintenance window; application rollback does not reverse migrations.
+
+## Catalog behavior and verification limits
+
+The catalog first reads bounded lightweight family candidates (identity, sort
+fields, price/status, and variant price/status only), calculates representative
+family price/status, filters/sorts/counts/pages those candidates, then loads
+full category, image, specs, attribute, and variant-image relations only for
+the selected page. PostgreSQL performs visibility, taxonomy, search, use-case,
+offer, and attribute relation filtering; family price/availability remains in
+application memory because Prisma cannot express the filtered aggregate with
+the required simple-product fallback. At more than 10,000 matching families the
+API fails closed rather than returning inaccurate pagination. Before a large
+catalog launch, validate an indexed PostgreSQL aggregate-query replacement in
+an isolated database; mocked tests do not prove PostgreSQL plans or locks.
+
+An older API can read the migrated schema while English fields remain non-null.
+It is not safe to roll back to an older Prisma/API build after new products with
+null English fields are created, even though the new public DTO has Arabic
+fallback. Deploy the new API before allowing null-English product creation.
+
+## Production sequence
+
+1. Confirm backup/recovery ownership and production migration status.
+2. Apply reviewed migrations once with `npx prisma migrate deploy`.
+3. Deploy the API without `PIXEL_STORE_VARIANT_PUBLICATION=enabled`.
+4. Perform read-only `/api/health`, `/openapi.json`, catalog, simple-detail, Admin-auth, and Admin-request smoke tests.
+5. Deploy Customer LAP-94/95 and Admin LAP-96/97 versions that understand additive fields.
+6. After coordinated manual checks, set `PIXEL_STORE_VARIANT_PUBLICATION=enabled` and redeploy the API.
+
+Turning the switch off later blocks new publication mutations; it does not unpublish already-public variant families. It is not a substitute for authorization, offer checks, valid variants, or compatible frontend releases.
+
+## Git, Vercel, and incident recovery
+
+Commit by concern: public reads/OpenAPI, variants/attributes, simplified entry, then inquiry snapshots/release docs. Never stage `.env`, generated Prisma output, `.next`, or dependencies. Use a preview deployment first. For an incident, remove the publication setting and roll back application deployment while retaining the forward-only schema. Any database correction needs a new reviewed migration; never reset or reseed production.

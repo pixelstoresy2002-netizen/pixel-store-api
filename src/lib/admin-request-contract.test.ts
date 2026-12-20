@@ -24,7 +24,7 @@ test('admin inbox normalizes pagination, filtering, and empty result metadata', 
 test('admin inbox serializes historical BigInt snapshots without recalculation', () => {
   const item = mapCustomerRequestForAdmin({
     id: 'request', customerName: 'Ada', customerPhone: '+963900000000', note: 'Need details', adminNotes: null,
-    productId: 'product', productNameArSnapshot: 'منتج', productNameEnSnapshot: 'Product', productSkuSnapshot: 'SKU',
+    productId: 'product', productNameArSnapshot: 'منتج', productNameEnSnapshot: 'Product', productSkuSnapshot: 'SKU', variantIdSnapshot: null, variantAxisNameSnapshot: null, variantValueSnapshot: null,
     usdPriceCentsSnapshot: 123_45, usdRateSnapshot: 12_000, sypPriceSnapshot: 1_481_400n,
     status: 'NEW', createdAt: new Date('2026-11-22T10:00:00.000Z'), updatedAt: new Date('2026-11-22T10:00:00.000Z'),
   });

@@ -10,34 +10,20 @@ import {
   type ListQueryInput,
   type ProductListQueryInput,
 } from './query-inputs';
+import { resolvePublicVariantFamily } from '../product-variants';
 
 const productInclude = {
   category: { include: { parent: true } },
   brand: true,
   useCaseTags: { orderBy: { sortOrder: 'asc' }, take: 20 },
   laptopSpecs: true,
+  variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { image: { select: { url: true } } } },
   images: { orderBy: { sortOrder: 'asc' }, take: 5 },
+  attributes: {
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    include: { attributeDefinition: true, attributeValue: true },
+  },
 } satisfies Prisma.ProductInclude;
-
-function productOrderBy(
-  query: ReturnType<typeof normalizeProductListQuery>,
-): Prisma.ProductOrderByWithRelationInput[] {
-  const direction = query.order;
-  switch (query.sort) {
-    case 'priceUsd':
-      return [{ priceUsdCents: direction }, { id: 'asc' }];
-    case 'name':
-      return [{ nameEn: direction }, { id: 'asc' }];
-    case 'sku':
-      return [{ sku: direction }, { id: 'asc' }];
-    case 'createdAt':
-      return [{ createdAt: direction }, { id: 'asc' }];
-    case 'featured':
-      return [{ isFeatured: 'desc' }, { sortOrder: 'asc' }, { id: 'asc' }];
-    default:
-      return [{ updatedAt: direction }, { id: 'asc' }];
-  }
-}
 
 function productWhere(
   query: ReturnType<typeof normalizeProductListQuery>,
@@ -63,14 +49,6 @@ function productWhere(
   if (query.useCaseSlug) where.useCaseTags = { some: { slug: query.useCaseSlug } };
   if (query.condition) where.condition = query.condition;
   else if (query.conditions.length > 0) where.condition = { in: query.conditions };
-  if (query.availability) where.stockStatus = query.availability;
-  else if (query.availabilities.length > 0) where.stockStatus = { in: query.availabilities };
-  if (query.minPriceUsdCents !== undefined || query.maxPriceUsdCents !== undefined) {
-    where.priceUsdCents = {
-      ...(query.minPriceUsdCents !== undefined ? { gte: query.minPriceUsdCents } : {}),
-      ...(query.maxPriceUsdCents !== undefined ? { lte: query.maxPriceUsdCents } : {}),
-    };
-  }
   if (query.onlyOffers) {
     where.offers = {
       some: { isEnabled: true, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
@@ -79,6 +57,16 @@ function productWhere(
   if (query.bestSeller !== undefined) where.isBestSeller = query.bestSeller;
   if (query.newArrival !== undefined) where.isNewArrival = query.newArrival;
   if (query.featured !== undefined) where.isFeatured = query.featured;
+  if (query.attributeFilters.length > 0) {
+    where.AND = query.attributeFilters.map((filter) => ({
+      attributes: {
+        some: {
+          attributeDefinitionId: filter.definitionId,
+          attributeValueId: { in: filter.valueIds },
+        },
+      },
+    }));
+  }
 
   return where;
 }
@@ -88,27 +76,100 @@ export async function getProducts(input: ProductListQueryInput = {}) {
   const where = productWhere(query);
   // PrismaPg uses one active client for this request; sequential reads avoid
   // overlapping client queries while preserving the same public result shape.
-  const items = await prisma.product.findMany({
+  const candidates = await prisma.product.findMany({
     where,
-    include: productInclude,
-    orderBy: productOrderBy(query),
-    skip: query.skip,
-    take: query.limit,
+    select: {
+      id: true,
+      sku: true,
+      nameAr: true,
+      nameEn: true,
+      priceUsdCents: true,
+      stockStatus: true,
+      variantAxisName: true,
+      isFeatured: true,
+      sortOrder: true,
+      createdAt: true,
+      updatedAt: true,
+      variants: { select: { id: true, value: true, priceUsdCents: true, stockStatus: true, isActive: true, sortOrder: true } },
+    },
+    orderBy: { id: 'asc' },
+    take: 10_001,
   });
-  const total = await prisma.product.count({ where });
+  if (candidates.length > 10_000) throw new Error('Catalog family scan limit exceeded.');
+  const families = candidates.map((product) => ({ product, family: resolvePublicVariantFamily(product.variantAxisName, product.variants.map((variant) => ({ ...variant, imageUrl: null }))) })).filter(({ product, family }) => {
+    const price = family.enabled ? family.representative.priceUsdCents : product.priceUsdCents;
+    const availability = family.enabled ? family.representative.stockStatus : product.stockStatus;
+    return (!query.availability || availability === query.availability) && (query.availabilities.length === 0 || query.availabilities.includes(availability)) && (query.minPriceUsdCents === undefined || (price !== null && price >= query.minPriceUsdCents)) && (query.maxPriceUsdCents === undefined || (price !== null && price <= query.maxPriceUsdCents));
+  });
+  families.sort((a, b) => {
+    if (query.sort === 'featured') {
+      const featured = Number(a.product.isFeatured) - Number(b.product.isFeatured);
+      if (featured !== 0) return featured * (query.order === 'asc' ? 1 : -1);
+      return a.product.sortOrder - b.product.sortOrder || a.product.id.localeCompare(b.product.id);
+    }
+    const ap = a.family.enabled ? a.family.representative.priceUsdCents : a.product.priceUsdCents;
+    const bp = b.family.enabled ? b.family.representative.priceUsdCents : b.product.priceUsdCents;
+    const value = query.sort === 'priceUsd' ? (ap ?? Number.MAX_SAFE_INTEGER) - (bp ?? Number.MAX_SAFE_INTEGER)
+      : query.sort === 'name' ? (a.product.nameEn ?? a.product.nameAr).localeCompare(b.product.nameEn ?? b.product.nameAr)
+        : query.sort === 'sku' ? a.product.sku.localeCompare(b.product.sku)
+          : query.sort === 'createdAt' ? a.product.createdAt.getTime() - b.product.createdAt.getTime()
+            : a.product.updatedAt.getTime() - b.product.updatedAt.getTime();
+    return value === 0 ? a.product.id.localeCompare(b.product.id) : value * (query.order === 'asc' ? 1 : -1);
+  });
+  const total = families.length;
+  const pageIds = families.slice(query.skip, query.skip + query.limit).map(({ product }) => product.id);
+  const detailed = await prisma.product.findMany({
+    where: { id: { in: pageIds } },
+    include: productInclude,
+  });
+  const byId = new Map(detailed.map((product) => [product.id, product]));
+  const items = pageIds.flatMap((id) => {
+    const product = byId.get(id);
+    return product ? [product] : [];
+  });
+  const attributeFilters = await prisma.attributeDefinition.findMany({
+    where: { productAttributes: { some: { product: where } } },
+    select: {
+      id: true,
+      nameAr: true,
+      nameEn: true,
+      values: {
+        where: { productAttributes: { some: { product: where } } },
+        select: { id: true, valueAr: true, valueEn: true },
+        orderBy: [{ valueAr: 'asc' }, { id: 'asc' }],
+        take: 100,
+      },
+    },
+    orderBy: [{ nameAr: 'asc' }, { id: 'asc' }],
+    take: 40,
+  });
 
-  return { items, total, page: query.page, limit: query.limit, totalPages: Math.ceil(total / query.limit) };
+  return { items, total, page: query.page, limit: query.limit, totalPages: Math.ceil(total / query.limit), attributeFilters };
 }
 
 export async function getProductDetailBySlug(slug: string) {
   const normalizedSlug = normalizeIdentifier(slug);
   if (!normalizedSlug) return null;
 
+  const now = new Date();
   return prisma.product.findFirst({
-    where: { slug: normalizedSlug, isActive: true },
+    where: {
+      slug: normalizedSlug,
+      isActive: true,
+      category: { isActive: true },
+      brand: { isActive: true },
+    },
     include: {
       ...productInclude,
-      offers: { orderBy: { startsAt: 'desc' }, take: 20 },
+      offers: {
+        where: {
+          isEnabled: true,
+          startsAt: { lte: now },
+          endsAt: { gt: now },
+        },
+        orderBy: [{ priceUsdCents: 'asc' }, { startsAt: 'desc' }],
+        take: 1,
+      },
     },
   });
 }
@@ -126,7 +187,7 @@ export async function getCategoryHierarchy(input: ListQueryInput = {}) {
       parent: true,
       children: { where: { isActive: true }, orderBy: { sortOrder: 'asc' }, take: 100 },
       useCaseTags: { where: { isActive: true }, orderBy: { sortOrder: 'asc' }, take: 20 },
-      _count: { select: { products: true } },
+      _count: { select: { products: { where: { isActive: true } } } },
     },
     orderBy: [{ sortOrder: query.order }, { slug: 'asc' }],
     skip: query.skip,

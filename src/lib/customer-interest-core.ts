@@ -1,0 +1,50 @@
+import { z } from 'zod';
+import type { Prisma } from '../generated/prisma/client';
+import { convertUsdCentsToSyp } from './data/money.ts';
+
+const DUPLICATE_WINDOW_MS = 45_000;
+const productSelect = { id: true, sku: true, nameAr: true, nameEn: true, priceUsdCents: true, variantAxisName: true, variants: { select: { id: true, value: true, priceUsdCents: true, stockStatus: true, isActive: true } } } as const satisfies Prisma.ProductSelect;
+const settingsSelect = { usdToSypRate: true } as const satisfies Prisma.SiteSettingsSelect;
+const requestSelect = { id: true } as const satisfies Prisma.CustomerRequestSelect;
+const offerSelect = { priceUsdCents: true } as const satisfies Prisma.OfferSelect;
+export type CustomerInterestProduct = Prisma.ProductGetPayload<{ select: typeof productSelect }>;
+export const customerInterestInputSchema = z.object({ productId: z.uuid(), variantId: z.uuid().optional(), customerName: z.string().trim().min(2).max(100), customerPhone: z.string().trim().min(7).max(32).regex(/^[0-9+\s().-]+$/u).transform((value) => value.startsWith('+') ? `+${value.replace(/\D/g, '')}` : value.replace(/\D/g, '')), note: z.string().trim().max(1000).transform((value) => value || undefined) });
+export type CustomerInterestInput = z.input<typeof customerInterestInputSchema>;
+export type CustomerInterestResult = { status: 'success'; priceUsdCents: number; variantId?: string } | { status: 'validation-error' | 'unavailable' | 'duplicate' | 'variant-required' | 'variant-invalid' | 'variant-unavailable' | 'error' };
+export type CustomerInterestTransaction = {
+  product: { findFirst(args: { where: Prisma.ProductWhereInput; select: typeof productSelect }): Promise<CustomerInterestProduct | null> };
+  siteSettings: { findFirst(args: { orderBy: Prisma.SiteSettingsOrderByWithRelationInput; select: typeof settingsSelect }): Promise<Prisma.SiteSettingsGetPayload<{ select: typeof settingsSelect }> | null> };
+  customerRequest: {
+    findFirst(args: { where: Prisma.CustomerRequestWhereInput; select: typeof requestSelect }): Promise<Prisma.CustomerRequestGetPayload<{ select: typeof requestSelect }> | null>;
+    create(args: Prisma.CustomerRequestCreateArgs): Promise<unknown>;
+  };
+  offer: { findFirst(args: { where: Prisma.OfferWhereInput; select: typeof offerSelect }): Promise<Prisma.OfferGetPayload<{ select: typeof offerSelect }> | null> };
+};
+export type CustomerInterestRunner = { transaction<T>(callback: (tx: CustomerInterestTransaction) => Promise<T>, options: { isolationLevel: 'RepeatableRead' }): Promise<T> };
+export function customerInterestFailure(status: Exclude<CustomerInterestResult['status'], 'success'>) {
+  if (status === 'variant-required') return { httpStatus: 400, code: 'VARIANT_SELECTION_REQUIRED' };
+  if (status === 'variant-invalid') return { httpStatus: 400, code: 'INVALID_VARIANT_SELECTION' };
+  if (status === 'variant-unavailable') return { httpStatus: 409, code: 'VARIANT_UNAVAILABLE' };
+  if (status === 'unavailable') return { httpStatus: 404, code: 'PRODUCT_UNAVAILABLE' };
+  if (status === 'duplicate') return { httpStatus: 409, code: 'DUPLICATE_REQUEST' };
+  if (status === 'validation-error') return { httpStatus: 400, code: 'VALIDATION_ERROR' };
+  return { httpStatus: 503, code: 'REQUEST_UNAVAILABLE' };
+}
+
+export async function submitCustomerInterestCore(input: CustomerInterestInput, runner: CustomerInterestRunner): Promise<CustomerInterestResult> {
+  const parsed = customerInterestInputSchema.safeParse(input); if (!parsed.success) return { status: 'validation-error' };
+  try { const result = await runner.transaction(async (tx) => {
+    const product = await tx.product.findFirst({ where: { id: parsed.data.productId, isActive: true, category: { isActive: true }, brand: { isActive: true } }, select: productSelect });
+    if (!product) return { kind: 'unavailable' as const };
+    const selected = product.variantAxisName ? product.variants.find((v) => v.id === parsed.data.variantId) : undefined;
+    if (product.variantAxisName && !parsed.data.variantId) return { kind: 'variant-required' as const };
+    if (!product.variantAxisName && parsed.data.variantId) return { kind: 'variant-invalid' as const };
+    if (product.variantAxisName && (!selected || !selected.isActive)) return { kind: 'variant-invalid' as const };
+    if (selected?.stockStatus === 'OUT_OF_STOCK') return { kind: 'variant-unavailable' as const };
+    const settings = await tx.siteSettings.findFirst({ orderBy: { createdAt: 'asc' }, select: settingsSelect }); if (!settings) return { kind: 'error' as const };
+    if (await tx.customerRequest.findFirst({ where: { productId: product.id, customerPhone: parsed.data.customerPhone, createdAt: { gte: new Date(Date.now() - DUPLICATE_WINDOW_MS) } }, select: requestSelect })) return { kind: 'duplicate' as const };
+    const offer = product.variantAxisName ? null : await tx.offer.findFirst({ where: { productId: product.id, isEnabled: true }, select: offerSelect }); const price = selected?.priceUsdCents ?? offer?.priceUsdCents ?? product.priceUsdCents;
+    await tx.customerRequest.create({ data: { customerName: parsed.data.customerName, customerPhone: parsed.data.customerPhone, note: parsed.data.note, productId: product.id, productNameArSnapshot: product.nameAr, productNameEnSnapshot: product.nameEn ?? product.nameAr, productSkuSnapshot: product.sku, variantIdSnapshot: selected?.id ?? null, variantAxisNameSnapshot: product.variantAxisName, variantValueSnapshot: selected?.value ?? null, usdPriceCentsSnapshot: price, usdRateSnapshot: settings.usdToSypRate, sypPriceSnapshot: convertUsdCentsToSyp(price, settings.usdToSypRate), status: 'NEW' } });
+    return { kind: 'success' as const, priceUsdCents: price, ...(selected ? { variantId: selected.id } : {}) };
+  }, { isolationLevel: 'RepeatableRead' }); return result.kind === 'success' ? { status: 'success', priceUsdCents: result.priceUsdCents, ...(result.variantId ? { variantId: result.variantId } : {}) } : { status: result.kind }; } catch { return { status: 'error' }; }
+}

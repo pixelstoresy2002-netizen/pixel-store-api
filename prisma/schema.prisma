@@ -124,14 +124,16 @@ model Product {
   slug               String           @unique
   sku                String           @unique
   nameAr             String
-  nameEn             String
+  nameEn             String?
   brandId            String           @db.Uuid
   categoryId         String           @db.Uuid
   descriptionAr      String
-  descriptionEn      String
+  descriptionEn      String?
   shortDescriptionAr String?
   shortDescriptionEn String?
   priceUsdCents      Int
+  /// Null means this remains a simple, single-price product.
+  variantAxisName    String?
   stockStatus        StockStatus
   condition          ProductCondition @default(NEW)
   isBestSeller       Boolean          @default(false)
@@ -143,10 +145,12 @@ model Product {
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
-  category         Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  brand            Brand             @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  category         Category           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brand            Brand              @relation(fields: [brandId], references: [id], onDelete: Restrict)
   laptopSpecs      LaptopSpecs?
   images           ProductImage[]
+  variants         ProductVariant[]
+  attributes       ProductAttribute[]
   useCaseTags      UseCaseTag[]
   offers           Offer[]
   customerRequests CustomerRequest[]
@@ -181,9 +185,83 @@ model ProductImage {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
 
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product       Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantImages ProductVariant[] @relation("ProductVariantImage")
 
   @@unique([productId, sortOrder])
+}
+
+/// A product may expose one administrator-defined option axis (for example, Capacity).
+/// A stable variant id is retained when a value is edited or archived.
+model ProductVariant {
+  id              String      @id @default(uuid()) @db.Uuid
+  productId       String      @db.Uuid
+  value           String
+  normalizedValue String
+  priceUsdCents   Int
+  stockStatus     StockStatus
+  imageId         String?     @db.Uuid
+  sortOrder       Int         @default(0)
+  isActive        Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  product Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  image   ProductImage? @relation("ProductVariantImage", fields: [imageId], references: [id], onDelete: SetNull)
+
+  @@unique([productId, normalizedValue])
+  @@index([productId, isActive, sortOrder])
+  @@index([imageId])
+}
+
+/// Canonical, administrator-created technical attribute identity. Labels are
+/// Arabic-first; English is optional and clients fall back to Arabic.
+model AttributeDefinition {
+  id             String   @id @default(uuid()) @db.Uuid
+  normalizedName String   @unique
+  nameAr         String
+  nameEn         String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  values            AttributeValue[]
+  productAttributes ProductAttribute[]
+}
+
+/// A normalized selectable/display value scoped to one canonical attribute.
+model AttributeValue {
+  id                    String   @id @default(uuid()) @db.Uuid
+  attributeDefinitionId String   @db.Uuid
+  normalizedValue       String
+  valueAr               String
+  valueEn               String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  attributeDefinition AttributeDefinition @relation(fields: [attributeDefinitionId], references: [id], onDelete: Restrict)
+  productAttributes   ProductAttribute[]
+
+  @@unique([attributeDefinitionId, normalizedValue])
+  @@index([attributeDefinitionId])
+}
+
+/// Product-owned association. Removing it never deletes a shared definition or value.
+model ProductAttribute {
+  id                    String   @id @default(uuid()) @db.Uuid
+  productId             String   @db.Uuid
+  attributeDefinitionId String   @db.Uuid
+  attributeValueId      String   @db.Uuid
+  sortOrder             Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  product             Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attributeDefinition AttributeDefinition @relation(fields: [attributeDefinitionId], references: [id], onDelete: Restrict)
+  attributeValue      AttributeValue      @relation(fields: [attributeValueId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, attributeDefinitionId])
+  @@index([productId, sortOrder])
+  @@index([attributeDefinitionId, attributeValueId, productId])
 }
 
 /// Offer activity is derived from isEnabled, startsAt, endsAt, and server time.
@@ -270,25 +348,29 @@ model ServiceImage {
 }
 
 model CustomerRequest {
-  id                    String                @id @default(uuid()) @db.Uuid
-  customerName          String
-  customerPhone         String
-  note                  String?
-  adminNotes            String?
-  productId             String?               @db.Uuid
-  productNameArSnapshot String
-  productNameEnSnapshot String
-  productSkuSnapshot    String
-  usdPriceCentsSnapshot Int
-  usdRateSnapshot       Int
-  sypPriceSnapshot      BigInt
-  status                CustomerRequestStatus @default(NEW)
-  createdAt             DateTime              @default(now())
-  updatedAt             DateTime              @updatedAt
-  contactedAt           DateTime?
-  inProgressAt          DateTime?
-  completedAt           DateTime?
-  cancelledAt           DateTime?
+  id                      String                @id @default(uuid()) @db.Uuid
+  customerName            String
+  customerPhone           String
+  note                    String?
+  adminNotes              String?
+  productId               String?               @db.Uuid
+  productNameArSnapshot   String
+  productNameEnSnapshot   String
+  productSkuSnapshot      String
+  /// Immutable selected-variant context. Null keeps pre-LAP-93 simple requests valid.
+  variantIdSnapshot       String?               @db.Uuid
+  variantAxisNameSnapshot String?
+  variantValueSnapshot    String?
+  usdPriceCentsSnapshot   Int
+  usdRateSnapshot         Int
+  sypPriceSnapshot        BigInt
+  status                  CustomerRequestStatus @default(NEW)
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+  contactedAt             DateTime?
+  inProgressAt            DateTime?
+  completedAt             DateTime?
+  cancelledAt             DateTime?
 
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 

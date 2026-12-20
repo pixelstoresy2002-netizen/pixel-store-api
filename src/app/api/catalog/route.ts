@@ -23,6 +23,13 @@ function values(params: URLSearchParams, key: string) {
   return params.getAll(key).filter(Boolean);
 }
 
+function attributeFilters(params: URLSearchParams) {
+  return params.getAll('attribute').flatMap((value) => {
+    const [definitionId, valueId, ...extra] = value.split(':');
+    return definitionId && valueId && extra.length === 0 ? [{ definitionId, valueId }] : [];
+  });
+}
+
 export function catalogInputFromSearchParams(params: URLSearchParams): ProductListQueryInput {
   const sort = params.get('sort');
   const sortInput =
@@ -56,6 +63,7 @@ export function catalogInputFromSearchParams(params: URLSearchParams): ProductLi
     ...(params.get('bestSeller') === '1' ? { bestSeller: true } : {}),
     ...(params.get('newArrival') === '1' ? { newArrival: true } : {}),
     ...(params.get('onlyOffers') === '1' ? { onlyOffers: true } : {}),
+    attributeFilters: attributeFilters(params),
   };
 }
 
@@ -75,6 +83,14 @@ export async function GET(request: Request) {
           total: result.total,
           totalPages: result.totalPages,
         },
+        attributeFilters: result.attributeFilters.map((attribute) => ({
+          id: attribute.id,
+          name: { ar: attribute.nameAr, en: attribute.nameEn ?? attribute.nameAr },
+          values: attribute.values.map((value) => ({
+            id: value.id,
+            value: { ar: value.valueAr, en: value.valueEn ?? value.valueAr },
+          })),
+        })),
       }), requestId);
   } catch {
     return json(publicApiError(requestId, {

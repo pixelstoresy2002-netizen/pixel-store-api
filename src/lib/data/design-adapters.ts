@@ -1,4 +1,5 @@
 import { usdCentsToDisplay } from './money.ts';
+import { resolvePublicVariantFamily } from '../product-variants.ts';
 
 /** API-owned catalog response contract, intentionally independent of UI types. */
 export type BilingualTextDTO = { ar: string; en: string };
@@ -24,6 +25,20 @@ export type CatalogProductDTO = {
   isActive: boolean;
   laptopSpecs?: { processor: string; memory: string; storage: string; display: string };
   specs: Array<{ label: BilingualTextDTO; value: BilingualTextDTO }>;
+  attributes: Array<{
+    id: string;
+    definitionId: string;
+    valueId: string;
+    name: BilingualTextDTO;
+    value: BilingualTextDTO;
+    sortOrder: number;
+  }>;
+  variants: {
+    enabled: boolean;
+    axisName: string | null;
+    representative: { priceUsdCents: number | null; stockStatus: 'IN_STOCK' | 'OUT_OF_STOCK' | 'ON_REQUEST'; hasAvailableVariant: boolean };
+    defaultSelectionId: string | null;
+  };
   createdAt: string;
   updatedAt: string;
 };
@@ -33,9 +48,9 @@ export type ProductRecord = {
   slug: string;
   sku: string;
   nameAr: string;
-  nameEn: string;
+  nameEn: string | null;
   descriptionAr: string;
-  descriptionEn: string;
+  descriptionEn: string | null;
   priceUsdCents: number;
   stockStatus: CatalogProductDTO['availability'];
   condition: CatalogProductDTO['condition'];
@@ -51,10 +66,27 @@ export type ProductRecord = {
   useCaseTags: Array<{ slug: string }>;
   laptopSpecs: { processor: string | null; memory: string | null; storage: string | null; display: string | null } | null;
   images: Array<{ url: string; sortOrder: number }>;
+  attributes?: Array<{
+    id: string;
+    sortOrder: number;
+    attributeDefinition: { id: string; nameAr: string; nameEn: string | null };
+    attributeValue: { id: string; valueAr: string; valueEn: string | null };
+  }>;
+  variantAxisName?: string | null;
+  variants?: Array<{
+    id: string;
+    value: string;
+    priceUsdCents: number;
+    stockStatus: CatalogProductDTO['availability'];
+    sortOrder: number;
+    isActive: boolean;
+    image: { url: string } | null;
+  }>;
 };
 
 function bilingual(ar: string | null | undefined, en: string | null | undefined): BilingualTextDTO {
-  return { ar: ar ?? '', en: en ?? '' };
+  const arabic = ar ?? '';
+  return { ar: arabic, en: en ?? arabic };
 }
 
 function orderedUrls(images: ProductRecord['images']) {
@@ -90,6 +122,12 @@ function mapSpecifications(value: unknown): CatalogProductDTO['specs'] {
 
 /** Keeps the established public catalog JSON shape without importing frontend models. */
 export function mapProduct(record: ProductRecord): CatalogProductDTO {
+  const family = resolvePublicVariantFamily(record.variantAxisName, record.variants?.map((variant) => ({
+    ...variant,
+    imageUrl: variant.image?.url ?? null,
+  })));
+  const familyPriceUsdCents = family.enabled ? family.representative.priceUsdCents : record.priceUsdCents;
+  const familyAvailability = family.enabled ? family.representative.stockStatus : record.stockStatus;
   const galleryImages = orderedUrls(record.images);
   const primaryImage = galleryImages[0] ?? fallbackVisualKey(record);
   return {
@@ -102,9 +140,9 @@ export function mapProduct(record: ProductRecord): CatalogProductDTO {
     ...(record.category.parent ? { subcategoryId: record.category.slug } : {}),
     brandId: record.brand.slug,
     useCaseIds: record.useCaseTags.map((tag) => tag.slug),
-    priceUsd: usdCentsToDisplay(record.priceUsdCents),
+    priceUsd: usdCentsToDisplay(familyPriceUsdCents ?? record.priceUsdCents),
     condition: record.condition,
-    availability: record.stockStatus,
+    availability: familyAvailability,
     primaryImage,
     secondaryImage: galleryImages[1] ?? primaryImage,
     galleryImages,
@@ -119,6 +157,20 @@ export function mapProduct(record: ProductRecord): CatalogProductDTO {
       },
     } : {}),
     specs: mapSpecifications(record.extraSpecs),
+    attributes: (record.attributes ?? []).map((attribute) => ({
+      id: attribute.id,
+      definitionId: attribute.attributeDefinition.id,
+      valueId: attribute.attributeValue.id,
+      name: bilingual(attribute.attributeDefinition.nameAr, attribute.attributeDefinition.nameEn ?? attribute.attributeDefinition.nameAr),
+      value: bilingual(attribute.attributeValue.valueAr, attribute.attributeValue.valueEn ?? attribute.attributeValue.valueAr),
+      sortOrder: attribute.sortOrder,
+    })),
+    variants: {
+      enabled: family.enabled,
+      axisName: family.axisName,
+      representative: family.representative,
+      defaultSelectionId: family.defaultSelectionId,
+    },
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };

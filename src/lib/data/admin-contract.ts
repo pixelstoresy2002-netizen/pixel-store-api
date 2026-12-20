@@ -19,6 +19,9 @@ export interface CustomerRequestRecord {
   productNameArSnapshot: string;
   productNameEnSnapshot: string;
   productSkuSnapshot: string;
+  variantIdSnapshot: string | null;
+  variantAxisNameSnapshot: string | null;
+  variantValueSnapshot: string | null;
   usdPriceCentsSnapshot: number;
   usdRateSnapshot: number;
   sypPriceSnapshot: bigint;
@@ -37,6 +40,7 @@ export interface AdminCustomerRequestDTO {
   productId: string | null;
   productName: { ar: string; en: string };
   productSku: string;
+  variant: { id: string; axisName: string; value: string } | null;
   usdPriceCentsSnapshot: number;
   usdRateSnapshot: number;
   sypPriceSnapshot: string;
@@ -60,6 +64,7 @@ export function mapCustomerRequestForAdmin(
       en: record.productNameEnSnapshot,
     },
     productSku: record.productSkuSnapshot,
+    variant: record.variantIdSnapshot && record.variantAxisNameSnapshot && record.variantValueSnapshot ? { id: record.variantIdSnapshot, axisName: record.variantAxisNameSnapshot, value: record.variantValueSnapshot } : null,
     usdPriceCentsSnapshot: record.usdPriceCentsSnapshot,
     usdRateSnapshot: record.usdRateSnapshot,
     sypPriceSnapshot: record.sypPriceSnapshot.toString(),

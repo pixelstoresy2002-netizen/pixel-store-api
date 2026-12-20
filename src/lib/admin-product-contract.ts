@@ -1,10 +1,18 @@
 import { z } from 'zod';
 
+import { normalizeVariantValue } from './product-variants.ts';
+import { normalizeAttributeIdentity } from './product-attributes.ts';
+
 export const ADMIN_PRODUCT_PAGE_SIZE = 20;
 export const ADMIN_PRODUCT_MAX_PAGE_SIZE = 50;
 
 const sortFields = ['updatedAt', 'createdAt', 'priceUsd', 'name', 'sku'] as const;
 const sortOrders = ['asc', 'desc'] as const;
+const skuSchema = z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);
+const optionalText = (maximum: number) => z.preprocess(
+  (value) => typeof value === 'string' && value.trim() === '' ? null : value,
+  z.string().trim().min(1).max(maximum).nullable().optional(),
+);
 
 export const adminProductListInputSchema = z.object({
   page: z.number().int().min(1).max(10_000).default(1),
@@ -19,10 +27,15 @@ export const adminProductListInputSchema = z.object({
 });
 
 export const adminProductCreateSchema = z.object({
-  sku: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/),
+  sku: z.preprocess(
+    (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
+    skuSchema.optional(),
+  ),
   slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   nameAr: z.string().trim().min(1).max(200),
-  nameEn: z.string().trim().min(1).max(200),
+  nameEn: optionalText(200),
+  descriptionAr: z.string().trim().min(1).max(10_000).optional(),
+  descriptionEn: optionalText(10_000),
   priceUsdCents: z.number().int().min(0).max(100_000_000),
   categoryId: z.uuid(),
   brandId: z.uuid(),
@@ -30,20 +43,93 @@ export const adminProductCreateSchema = z.object({
 
 export type AdminProductCreateInput = z.infer<typeof adminProductCreateSchema>;
 
+const adminProductVariantValueSchema = z.object({
+  id: z.uuid().optional(),
+  value: z.string().trim().min(1).max(120),
+  priceUsdCents: z.number().int().min(0).max(100_000_000),
+  stockStatus: z.enum(['IN_STOCK', 'OUT_OF_STOCK', 'ON_REQUEST']),
+  imageId: z.uuid().nullable().optional(),
+  sortOrder: z.number().int().min(0).max(10_000),
+  isActive: z.boolean(),
+}).strict();
+
+function uniqueVariantValues(
+  configuration: { variants?: Array<{ value: string }> },
+  context: z.RefinementCtx,
+) {
+  const values = new Set<string>();
+  for (const [index, variant] of (configuration.variants ?? []).entries()) {
+    const normalized = normalizeVariantValue(variant.value);
+    if (values.has(normalized)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Variant values must be unique after normalization.',
+        path: ['variants', index, 'value'],
+      });
+    }
+    values.add(normalized);
+  }
+}
+
+export const adminProductVariantConfigurationSchema = z.discriminatedUnion('enabled', [
+  z.object({
+    enabled: z.literal(true),
+    axisName: z.string().trim().min(1).max(80),
+    variants: z.array(adminProductVariantValueSchema).min(1).max(100),
+  }).strict().superRefine((configuration, context) => {
+    uniqueVariantValues(configuration, context);
+    if (!configuration.variants.some((variant) => variant.isActive)) {
+      context.addIssue({ code: 'custom', message: 'An enabled configuration needs one active variant.', path: ['variants'] });
+    }
+  }),
+  z.object({
+    enabled: z.literal(false),
+    variants: z.array(adminProductVariantValueSchema).max(100).optional(),
+  }).strict().superRefine(uniqueVariantValues),
+]);
+
+export type AdminProductVariantConfigurationInput = z.infer<typeof adminProductVariantConfigurationSchema>;
+
+const adminProductAttributeSchema = z.object({
+  id: z.uuid().optional(),
+  nameAr: z.string().trim().min(1).max(80),
+  nameEn: z.string().trim().min(1).max(80).nullable().optional(),
+  valueAr: z.string().trim().min(1).max(160),
+  valueEn: z.string().trim().min(1).max(160).nullable().optional(),
+  sortOrder: z.number().int().min(0).max(10_000),
+}).strict();
+
+export const adminProductAttributeConfigurationSchema = z.object({
+  items: z.array(adminProductAttributeSchema).max(40),
+}).strict().superRefine((configuration, context) => {
+  const names = new Set<string>();
+  for (const [index, attribute] of configuration.items.entries()) {
+    const normalized = normalizeAttributeIdentity(attribute.nameAr);
+    if (names.has(normalized)) {
+      context.addIssue({ code: 'custom', message: 'Attribute names must be unique after normalization.', path: ['items', index, 'nameAr'] });
+    }
+    names.add(normalized);
+  }
+});
+
+export type AdminProductAttributeConfigurationInput = z.infer<typeof adminProductAttributeConfigurationSchema>;
+
 export const adminProductUpdateSchema = z.object({
   id: z.uuid(),
   expectedUpdatedAt: z.string().datetime({ offset: true }),
-  sku: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/).optional(),
+  sku: skuSchema.optional(),
   slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   nameAr: z.string().trim().min(1).max(200).optional(),
-  nameEn: z.string().trim().min(1).max(200).optional(),
+  nameEn: optionalText(200),
   descriptionAr: z.string().trim().min(1).max(10_000).optional(),
-  descriptionEn: z.string().trim().min(1).max(10_000).optional(),
+  descriptionEn: optionalText(10_000),
   condition: z.enum(['NEW', 'USED']).optional(),
   stockStatus: z.enum(['IN_STOCK', 'OUT_OF_STOCK', 'ON_REQUEST']).optional(),
   isActive: z.boolean().optional(),
   categoryId: z.uuid().optional(),
   brandId: z.uuid().optional(),
+  variantConfiguration: adminProductVariantConfigurationSchema.optional(),
+  attributeConfiguration: adminProductAttributeConfigurationSchema.optional(),
 }).strict().refine((input) => Object.keys(input).some((key) => !['id', 'expectedUpdatedAt'].includes(key)), {
   message: 'At least one editable field is required.',
 });

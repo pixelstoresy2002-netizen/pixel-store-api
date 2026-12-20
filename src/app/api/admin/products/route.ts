@@ -84,6 +84,12 @@ export async function PATCH(request: Request) {
     const result = await updateAdminProductMetadata(parsed.data);
     if (result.kind === 'not-found') return json(publicApiError(requestId, { code: 'PRODUCT_NOT_FOUND', message: 'Product was not found.' }), requestId, 404);
     if (result.kind === 'invalid-category' || result.kind === 'invalid-brand') return json(publicApiError(requestId, { code: 'INVALID_REFERENCE', message: 'Category or brand was not found or is inactive.' }), requestId, 404);
+    if (result.kind === 'invalid-image') return json(publicApiError(requestId, { code: 'INVALID_VARIANT_IMAGE', message: 'Variant image was not found on this product.' }), requestId, 404);
+    if (result.kind === 'invalid-variant') return json(publicApiError(requestId, { code: 'INVALID_VARIANT', message: 'Variant values or identifiers are invalid.' }), requestId, 400);
+    if (result.kind === 'invalid-attribute') return json(publicApiError(requestId, { code: 'INVALID_ATTRIBUTE', message: 'Attribute association identifiers are invalid.' }), requestId, 400);
+    if (result.kind === 'variant-public-release-required') return json(publicApiError(requestId, { code: 'VARIANT_PUBLIC_RELEASE_REQUIRED', message: 'Variant-enabled products must remain inactive until public variant support is released.' }), requestId, 409);
+    if (result.kind === 'variant-offer-conflict') return json(publicApiError(requestId, { code: 'VARIANT_OFFER_CONFLICT', message: 'Disable product offers before enabling variants.' }), requestId, 409);
+    if (result.kind === 'variant-disable-conflict') return json(publicApiError(requestId, { code: 'VARIANT_DISABLE_CONFLICT', message: 'Archive active variants before disabling the variant axis.' }), requestId, 409);
     if (result.kind === 'conflict') return json(publicApiError(requestId, { code: 'PRODUCT_CONFLICT', message: 'Product changed or SKU/slug already exists.' }), requestId, 409);
     return json(publicApiSuccess(requestId, { item: result.item }), requestId);
   } catch {
