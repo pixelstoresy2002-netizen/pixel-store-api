@@ -1,4 +1,4 @@
-> Production update: all six migrations were applied successfully; 24 products were preserved. An isolated rehearsal and snapshot restore test were not performed. Variant publication remains disabled.
+> Production release record: all six migrations were applied and verified on Pixel-Store production; 24 products and zero customer requests were counted afterward. An isolated rehearsal and snapshot restore test were not performed. Recheck each target before a future deployment. Variant publication remains disabled pending coordinated acceptance. See [backend release readiness](BACKEND_RELEASE_READINESS.md).
 
 # Product architecture release runbook
 
@@ -44,7 +44,7 @@ fallback. Deploy the new API before allowing null-English product creation.
 ## Production sequence
 
 1. Confirm backup/recovery ownership and production migration status.
-2. Apply reviewed migrations once with `npx prisma migrate deploy`.
+2. Check the exact target's migration history. Apply only migrations reported pending, using an authorized direct connection and the reviewed release procedure; never blindly rerun against an assumed target.
 3. Deploy the API without `PIXEL_STORE_VARIANT_PUBLICATION=enabled`.
 4. Perform read-only `/api/health`, `/openapi.json`, catalog, simple-detail, Admin-auth, and Admin-request smoke tests.
 5. Deploy Customer LAP-94/95 and Admin LAP-96/97 versions that understand additive fields.

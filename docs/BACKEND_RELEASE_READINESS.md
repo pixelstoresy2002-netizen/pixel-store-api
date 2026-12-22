@@ -1,0 +1,49 @@
+# Backend release readiness and operator runbook
+
+Production release record: all six migrations were applied and verified on Pixel-Store production; the post-migration check counted 24 products and zero customer requests. No isolated rehearsal or snapshot restore test was performed. This record is historical: an authorized operator must verify the exact target and migration history before future changes. No database was contacted during this source review.
+
+## Source baseline and release scope
+
+- Backend: `D:\Work\Projects\pixel-store-api2`; the four relevant SQL files are in `prisma/migrations/20261214000000_add_product_variants`, `20261214010000_add_product_attributes`, `20261214020000_simplify_product_entry`, and `20261214030000_add_customer_request_variant_snapshots`, in that order.
+- Runtime uses pooled `DATABASE_URL`; Prisma migration configuration uses direct `DATABASE_URL_UNPOOLED` through `prisma.config.ts`. The root `.env` may contain a production target. Do not use it for a rehearsal.
+- `PIXEL_STORE_VARIANT_PUBLICATION` must remain unset or different from `enabled`. This blocks new publication mutations; it does **not** hide an already public family.
+- Inquiry validation and catalog visibility can reject or hide records previously accepted or shown. Coordinate the Customer and Admin clients before release; the Customer phone form currently accepts zero-only numbers and misplaced or repeated plus signs that the updated API rejects. The compatible API must precede Admin creation of null-English products and frontend use of new fields.
+
+## Migration review and risk
+
+| Order | Change | Existing-row behavior | Operational concern |
+| --- | --- | --- | --- |
+| Variants | Nullable `Product.variantAxisName`; new `ProductVariant` with UUID key, nonnegative cents/order checks, unique product/normalized value, product and optional image foreign keys | Existing products remain simple; no backfill or deletion | `ALTER TABLE` and indexes take locks. The image FK does not enforce same-product ownership; Admin validation must continue to do so. |
+| Attributes | Three new tables with stable UUIDs, unique definition/value identities and one definition per product, plus filtering indexes | Existing `extraSpecs` JSON and products are untouched | FKs alone do not guarantee a ProductAttribute value belongs to its definition. Keep Admin validation and plan a separate forward-only constraint if database-level enforcement is required. |
+| Simplified entry | Drops `NOT NULL` from `Product.nameEn` and `descriptionEn` | Existing bilingual values stay intact | Old API/Prisma builds may fail after Admin creates null-English rows. Deploy compatible API before allowing those writes. |
+| Inquiry snapshots | Three nullable variant snapshot columns and an index on variant ID/creation time | Existing request rows, USD/SYP/rate snapshots and their values stay intact; no recalculation | Building the index on a large CustomerRequest table can block writes. Plan and measure a maintenance window. Snapshot has deliberately no variant FK, so archived/deleted variants cannot erase history. |
+
+All four files are additive and contain no `DROP TABLE`, row rewrite, or data deletion. New tables' `updatedAt NOT NULL` fields apply to new rows only. ProductVariant price and order are checked nonnegative; ProductAttribute order is checked nonnegative. The SQL is forward-only. Do not edit historical migration files unless the operator proves they are unapplied in **every** target; use a new corrective migration for any already applied target. A partial failure requires inspecting `_prisma_migrations` and actual schema before a reviewed roll-forward. Never use reset, seed, or `db push` as recovery.
+
+## Required operator preflight
+
+1. Identify the exact production and preview database branch IDs, hosts, database names, deployment IDs and migration history without printing connection strings. Confirm the historical note against the target. Stop on drift, failed migration records, or a different application/schema lineage.
+2. Assign a maintenance window, DBA/operator, deploy owner, and rollback decision maker. Measure Product and CustomerRequest row counts and index/lock budget. Preserve a verified backup or snapshot and demonstrate restore to an isolated target before writes.
+3. Rehearse on an owner-confirmed isolated Neon branch containing representative pre-migration products, images, offers, accounts and requests. Follow `docs/MIGRATION_REHEARSAL_CONNECTION.md`: run `node scripts/migration-rehearsal.mjs preflight` first, then the launcher `status`, `deploy`, `status`, and `diff` steps only with explicit authorization. Test historical request snapshots and simple product reads before and after. Do not point the launcher at production.
+4. Verify required variable **presence and scope**, never values in logs: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAILS`, `CORS_ALLOWED_ORIGINS`, `ADMIN_ALLOWED_ORIGINS`. Exact Customer/Admin origins must be listed; avoid wildcards. Keep the publication switch disabled. Confirm secrets exist only in the deployment secret store and that preview cannot connect to production.
+5. Verify the release artifact passes `npm run typecheck`, `npm run lint`, `npm run test:backend`, OpenAPI validation, offline Prisma schema validation, `npm run build`, and `git diff --check`. Review the specific Customer and Admin versions to be released, including their existing uncommitted work.
+
+## Authorized deployment sequence (do not execute from this document automatically)
+
+1. Freeze relevant writes and obtain the scheduled backup/snapshot. Record current API/Customer/Admin deployment IDs and database migration status. Verify restoration ownership.
+2. If the exact target reports pending migrations, an authorized operator sets the **direct** connection in their controlled process and runs `npx prisma migrate status`, then `npx prisma migrate deploy` once, then `npx prisma migrate status`. Confirm only the expected migration IDs ran in the reviewed order. If the target already reports them applied, do not reapply. Stop on drift or a failed record.
+3. Perform postmigration **read-only** checks of the new tables, columns, constraints, indexes, migration history, unchanged product/request counts, and representative historical USD/SYP/rate snapshot values. Do not recalculate old requests.
+4. Deploy the Backend artifact with variant publication disabled. Check `/api/health`, `/openapi.json`, `/api/catalog?page=1&limit=20`, `/api/products/{known-simple-slug}`, and `/api/content` using approved non-sensitive records. Validate envelopes, `x-request-id`, pagination, `priceUsd` display units and integer-cent detail fields. Check 404/503 behavior without synthetic production writes.
+5. With an authorized Admin session, confirm read-only product and customer-request lists, Arabic-first fields, nullable English fields, ordered attributes, variants and historical snapshot strings. In **nonproduction only**, exercise product create/update, optimistic concurrency, active/inactive variants, attribute assignment, status/note updates and image ownership.
+6. Release compatible Customer and Admin frontends after API contract smoke checks. In an isolated nonproduction environment, verify Customer catalog search, repeated `attribute=definitionUUID:valueUUID` query values (OR within a definition, AND across definitions), combined filters, total counts and page navigation. Confirm the family catalog price is representative and detail defaults may differ. Use synthetic nonproduction contacts to test IN_STOCK/ON_REQUEST success, OUT_OF_STOCK rejection, stale variant errors, duplicate handling, server price confirmation, immutable USD/SYP/rate snapshots and Admin inbox display. Do **not** send production inquiries as a smoke test.
+7. Only after migration, API, Customer and Admin acceptance and owner approval may a separate release enable variant publication. Confirm no active offer conflicts, product/image ownership, valid active variants, and compatible clients before that change. Turning the switch off later prevents new publication but does not unpublish existing families.
+
+## Monitoring and incident response
+
+Watch error rates and latency for catalog 503, product detail 503, inquiry 400/409/503, Admin 401/403/503, database connection exhaustion, slow catalog family scans and lock waits. The catalog deliberately fails closed above 10,000 candidate families; an indexed database aggregation is required before exceeding that bound. Current 45-second duplicate prevention is a transaction read without a database uniqueness lock; concurrent identical inquiries still need a separate concurrency design and isolated database test.
+
+If a gate fails, stop further rollout and keep publication disabled. Revert application deployments only if the previous build is compatible with the migrated schema and no null-English products have been created. Preserve the forward schema, inspect the exact failure and prepare a reviewed additive corrective migration or code roll-forward. Restore a database snapshot only under the DBA's incident procedure after assessing data created since backup; never use destructive rollback by default.
+
+## Go / no-go
+
+**Go** requires reconciled target migration history, proven isolated rehearsal and restore, approved backup/window, green artifact checks, a compatible API/Customer/Admin release set, read-only postmigration checks, nonproduction inquiry/attribute acceptance, and an explicit owner decision on publication. **No-go** if any of these are missing, if an unexpected migration/drift or large-table lock risk remains, if a frontend version cannot consume the deployed contract, or if production state is unknown. Passing source tests alone is not a production go decision.

@@ -377,6 +377,7 @@ model CustomerRequest {
   @@index([status, createdAt])
   @@index([customerPhone, createdAt])
   @@index([productId, createdAt])
+  @@index([variantIdSnapshot, createdAt])
   @@index([createdAt])
 }
 
