@@ -13,7 +13,7 @@ const productFields = {
   id: str, slug: str, sku: str, name: ref('BilingualText'), description: ref('BilingualText'), categoryId: str, subcategoryId: str, brandId: str,
   useCaseIds: arr(str), priceUsd: { type: 'number', description: 'USD display value, not cents.' }, condition: ref('ProductCondition'), availability: ref('StockStatus'),
   primaryImage: str, secondaryImage: str, galleryImages: arr(str), isBestSeller: bool, isNewArrival: bool, isFeatured: bool, isActive: bool,
-  laptopSpecs: obj({ processor: str, memory: str, storage: str, display: str }), specs: arr(obj({ label: ref('BilingualText'), value: ref('BilingualText') })),
+  laptopSpecs: obj({ processor: str, memory: str, storage: str, display: str }), specs: { ...arr(obj({ label: ref('BilingualText'), value: ref('BilingualText') })), description: 'Legacy bilingual specifications; entries that do not meet the server mapping requirements may be omitted.' },
   attributes: arr(ref('PublicAttribute')), variants: ref('PublicVariantFamily'), createdAt: dt, updatedAt: dt,
 };
 const categoryBase = { id: str, slug: str, name: ref('BilingualText'), description: ref('BilingualText'), imageUrl: nullableString, sortOrder: num };
