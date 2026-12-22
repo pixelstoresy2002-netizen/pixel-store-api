@@ -7,10 +7,10 @@ const productId = '550e8400-e29b-41d4-a716-446655440000';
 const variantId = '550e8400-e29b-41d4-a716-446655440001';
 const foreignVariantId = '550e8400-e29b-41d4-a716-446655440002';
 const input = (variantIdInput?: string) => ({ productId, ...(variantIdInput ? { variantId: variantIdInput } : {}), customerName: 'Demo Customer', customerPhone: '+963900000000', note: 'Test' });
-const product = (variants: CustomerInterestProduct['variants'] = [{ id: variantId, value: '128 GB', priceUsdCents: 120_000, stockStatus: 'IN_STOCK', isActive: true }]): CustomerInterestProduct => ({ id: productId, sku: 'PXL-1', nameAr: 'منتج', nameEn: 'Product', priceUsdCents: 150_000, variantAxisName: 'Capacity', variants });
+const product = (variants: CustomerInterestProduct['variants'] = [{ id: variantId, value: '128 GB', priceUsdCents: 120_000, stockStatus: 'IN_STOCK', isActive: true }]): CustomerInterestProduct => ({ id: productId, sku: 'PXL-1', nameAr: 'منتج', nameEn: 'Product', priceUsdCents: 150_000, stockStatus: 'IN_STOCK', variantAxisName: 'Capacity', variants });
 
-function mockRunner(productValue: CustomerInterestProduct | null, created: unknown[], options: unknown[], productQueries: Parameters<CustomerInterestTransaction['product']['findFirst']>[0][] = []): CustomerInterestRunner {
-  return { transaction: async (callback, transactionOptions) => { options.push(transactionOptions); return callback({ product: { findFirst: async (args) => { productQueries.push(args); return productValue; } }, siteSettings: { findFirst: async () => ({ usdToSypRate: 12_000 }) }, customerRequest: { findFirst: async () => null, create: async (args) => { created.push(args); return {}; } }, offer: { findFirst: async () => null } }); } };
+function mockRunner(productValue: CustomerInterestProduct | null, created: unknown[], options: unknown[], productQueries: Parameters<CustomerInterestTransaction['product']['findFirst']>[0][] = [], offerQueries: unknown[] = [], offerValue: { priceUsdCents: number } | null = null): CustomerInterestRunner {
+  return { transaction: async (callback, transactionOptions) => { options.push(transactionOptions); return callback({ product: { findFirst: async (args) => { productQueries.push(args); return productValue; } }, siteSettings: { findFirst: async () => ({ usdToSypRate: 12_000 }) }, customerRequest: { findFirst: async () => null, create: async (args) => { created.push(args); return {}; } }, offer: { findFirst: async (args) => { offerQueries.push(args); return offerValue; } } }); } };
 }
 
 test('variant inquiry rejects missing, foreign, and OUT_OF_STOCK selections without persistence', async () => {
@@ -74,6 +74,49 @@ test('simple products create requests without variant snapshots and reject incom
   assert.equal(invalid.status, 'variant-invalid');
   assert.deepEqual(customerInterestFailure(invalid.status as Exclude<typeof invalid.status, 'success'>), { httpStatus: 400, code: 'INVALID_VARIANT_SELECTION' });
   assert.equal(rejected.length, 0);
+});
+
+test('simple out-of-stock products cannot create inquiries, and active discounted offers set the stored price', async () => {
+  const simple = { ...product([]), variantAxisName: null, priceUsdCents: 75_000 };
+  const blocked: unknown[] = [];
+  assert.deepEqual(await submitCustomerInterestCore(input(), mockRunner({ ...simple, stockStatus: 'OUT_OF_STOCK' }, blocked, [])), { status: 'unavailable' });
+  assert.equal(blocked.length, 0);
+
+  const created: unknown[] = [], offerQueries: unknown[] = [];
+  const result = await submitCustomerInterestCore(input(), mockRunner(simple, created, [], [], offerQueries, { priceUsdCents: 60_000 }));
+  assert.deepEqual(result, { status: 'success', priceUsdCents: 60_000 });
+  assert.equal((created[0] as { data: { usdPriceCentsSnapshot: number } }).data.usdPriceCentsSnapshot, 60_000);
+  const query = offerQueries[0] as { where: Record<string, unknown>; orderBy: unknown[] };
+  assert.equal(query.where.productId, productId);
+  assert.equal(query.where.isEnabled, true);
+  assert.deepEqual(query.where.priceUsdCents, { lt: 75_000 });
+  assert.ok((query.where.startsAt as { lte: Date }).lte instanceof Date);
+  assert.ok((query.where.endsAt as { gt: Date }).gt instanceof Date);
+  assert.deepEqual(query.orderBy, [{ priceUsdCents: 'asc' }, { startsAt: 'desc' }]);
+});
+
+test('inquiry rejects punctuation-only, zero-only, and misplaced-plus phone numbers before persistence', async () => {
+  for (const customerPhone of ['.......', '0000000', '12+34567', '++1234567']) {
+    const created: unknown[] = [];
+    const result = await submitCustomerInterestCore({ ...input(variantId), customerPhone }, mockRunner(product(), created, []));
+    assert.deepEqual(result, { status: 'validation-error' }, customerPhone);
+    assert.equal(created.length, 0);
+  }
+});
+
+test('simple ON_REQUEST inquiry falls back to the base price when no eligible offer exists', async () => {
+  const simple = { ...product([]), stockStatus: 'ON_REQUEST' as const, variantAxisName: null, priceUsdCents: 75_000 };
+  const created: unknown[] = [], offerQueries: unknown[] = [];
+  const result = await submitCustomerInterestCore(input(), mockRunner(simple, created, [], [], offerQueries));
+  assert.deepEqual(result, { status: 'success', priceUsdCents: 75_000 });
+  const query = offerQueries[0] as { where: { startsAt: { lte: Date }; endsAt: { gt: Date }; priceUsdCents: { lt: number }; isEnabled: boolean } };
+  assert.equal(query.where.isEnabled, true);
+  assert.equal(query.where.priceUsdCents.lt, 75_000);
+  assert.equal(query.where.startsAt.lte.getTime(), query.where.endsAt.gt.getTime());
+  const data = (created[0] as { data: Record<string, unknown> }).data;
+  assert.equal(data.usdPriceCentsSnapshot, 75_000);
+  assert.equal(data.usdRateSnapshot, 12_000);
+  assert.equal(data.sypPriceSnapshot, 9_000_000n);
 });
 
 test('archived variants and non-public products are rejected without persistence', async () => {
