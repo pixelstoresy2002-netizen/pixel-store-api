@@ -79,19 +79,11 @@ lowest active requestable value. When none are requestable, it is the lowest
 active value and the family is `OUT_OF_STOCK`. Simple products continue to use
 their product-level price and stock status.
 
-Until LAP-93 makes public catalog/detail/inquiry contracts variant-aware, the
-API rejects enabling variants on an active product with `409
-VARIANT_PUBLIC_RELEASE_REQUIRED`. It also rejects enabling when any offer is
-enabled with `409 VARIANT_OFFER_CONFLICT`; offers are product-level and cannot
-safely price individual variants. Configure variants only on an inactive,
-offer-free product until the public release work is complete.
+Variant-aware catalog, detail, and inquiry paths are implemented. While
+`PIXEL_STORE_VARIANT_PUBLICATION` is disabled, publishing variant-enabled
+products is rejected with `409 VARIANT_PUBLIC_RELEASE_REQUIRED`. Enabling
+variants with an active offer returns `409 VARIANT_OFFER_CONFLICT`.
 
-## LAP-93 dependency
-
-This task deliberately leaves public catalog cards, product-detail selection, and
-`POST /api/customer-interest` on the existing simple-product contract. LAP-93
-must expose active variants, use the representative pricing rule above, require
-an eligible selected variant for a variant-enabled inquiry, and save immutable
-`variantIdSnapshot`, `variantAxisNameSnapshot`, `variantValueSnapshot`, and
-`variantPriceUsdCentsSnapshot` fields. Existing CustomerRequest price/product
-snapshots remain untouched and valid.
+Customer requests store `variantIdSnapshot`, `variantAxisNameSnapshot`, and
+`variantValueSnapshot`, alongside the existing USD, SYP, and rate snapshots.
+See [the public variant and inquiry contract](VARIANT_PUBLIC_AND_INQUIRY_CONTRACT.md).

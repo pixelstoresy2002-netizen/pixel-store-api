@@ -9,8 +9,8 @@ export function GET() {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pixel Store API documentation</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.30.1/swagger-ui.css">
-<style>body{margin:0;background:#fafafa}.topbar{display:none}</style></head>
-<body><div id="swagger-ui"></div>
+<style>body{margin:0;background:#fafafa}.topbar{display:none}.downloads{padding:1rem 2rem;display:flex;flex-wrap:wrap;gap:1rem}.downloads a{color:#174e85;font:600 14px sans-serif}</style></head>
+<body><nav class="downloads" aria-label="API downloads"><a href="/openapi.json" download="pixel-store-openapi.json">Download OpenAPI JSON</a><a href="/postman-collection.json" download="pixel-store.postman_collection.json">Download Postman Collection</a></nav><div id="swagger-ui"></div>
 <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.30.1/swagger-ui-bundle.js"></script>
 <script>window.ui=SwaggerUIBundle({url:'/openapi.json',dom_id:'#swagger-ui',deepLinking:true,displayRequestDuration:true,validatorUrl:null,persistAuthorization:false,supportedSubmitMethods:[]});</script>
 </body></html>`;

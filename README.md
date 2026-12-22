@@ -60,6 +60,8 @@ The staged migration and deployment procedure is in
 ## API documentation
 
 - `GET /openapi.json` — machine-readable OpenAPI 3.1 document
+- `GET /postman-collection.json` — generated Postman Collection v2.1
+- [Frontend integration handoff](docs/FRONTEND_API_HANDOFF.md)
 - `GET /docs` — read-only interactive Swagger UI. It deliberately disables all
   execution controls, including authentication and Admin mutations.
 

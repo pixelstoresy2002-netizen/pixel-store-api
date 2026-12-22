@@ -1,0 +1,33 @@
+# Frontend API handoff
+
+The API origin is `https://api.pixelstoreonline.com`. Use the backend for data and pricing; frontends do not connect to the database. Interactive reference and machine contract are at `/docs` and `/openapi.json`; the generated Postman collection is at `/postman-collection.json`.
+
+Public reads and inquiry submission need no Admin session. Most API successes are `{ "requestId": "…", "data": … }`; errors are `{ "requestId": "…", "error": { "code": "…", "message": "…" } }`. `/api/health` returns `{ "status": "ok" }`; Better Auth responses follow its own contract. Handle 400 validation, 401 session, 403 origin/access, 404 missing, 409 conflict, and 503 unavailable. Browser clients use `credentials: 'include'` for Admin. The backend must allow the exact browser origin in its CORS and Admin origin configuration; mutations also check the Admin origin. Better Auth uses an HttpOnly cookie and an allowlisted Admin email, not a bearer token.
+
+## Admin
+
+`GET /api/auth/get-session` reads the current Better Auth session. `GET /api/admin/products` supports `page`, `limit` (default 20, maximum 50), `q`, `categoryId`, `brandId`, `condition`, `active`, `sort`, `order`, and `includeReferences=true`. Sort fields are `updatedAt`, `createdAt`, `priceUsd`, `name`, and `sku`. The result contains `items`, `pagination`, and optional `references`.
+
+`POST /api/admin/products` requires `slug`, `nameAr`, integer `priceUsdCents`, `categoryId`, and `brandId`. `sku` is optional and generated when omitted. `nameEn` and `descriptionEn` may be omitted or null; omitted `descriptionAr` defaults to the Arabic name. Use reference UUIDs returned by the API:
+
+```json
+{"slug":"sample-product","nameAr":"منتج","priceUsdCents":12500,"categoryId":"11111111-1111-4111-8111-111111111111","brandId":"22222222-2222-4222-8222-222222222222"}
+```
+
+`PATCH /api/admin/products` requires product `id`, the returned `expectedUpdatedAt`, and at least one editable field. `variantConfiguration` replaces the single-axis configuration; each value has `value`, `priceUsdCents`, `stockStatus`, `sortOrder`, `isActive`, optional existing `id` and optional product-owned `imageId`. `attributeConfiguration.items` is a complete ordered list with `nameAr`, `valueAr`, `sortOrder`, optional English text, and optional existing association `id`. See [product variants](PRODUCT_VARIANTS.md) and [attributes](PRODUCT_ATTRIBUTES.md). Conflicts require refresh; 400 `INVALID_VARIANT` or `INVALID_ATTRIBUTE`, 404 `INVALID_VARIANT_IMAGE`, and 409 publication/offer/disable conflicts are possible. The publication switch remains disabled until both frontend integrations are compatible and activation is approved.
+
+`GET /api/admin/customer-requests` accepts `page`, `limit`, `status`, and `q`. Historical `variant` is null for simple products or `{id, axisName, value}` from the stored snapshot. `usdPriceCentsSnapshot`, `usdRateSnapshot`, and string `sypPriceSnapshot` are historical values. `PATCH` requires `id`, `expectedUpdatedAt`, and `status` and/or `adminNotes`; it preserves snapshots. Handle 409 `REQUEST_CONFLICT` by refreshing.
+
+Taxonomy, media, offers, banners, services, and settings do not have Admin CRUD endpoints in this backend; do not invent them. Authenticated Admin integration still needs validation with an existing session.
+
+## Customer
+
+`GET /api/catalog` returns `items`, `pagination`, and `attributeFilters`. It supports `q`, `page`, `limit` (default 24, maximum 100), category, subcategory, repeated `brand`, `condition`, `availability`, `useCase`, USD price bounds, `bestSeller=1`, `newArrival=1`, `onlyOffers=1`, and `sort=price-asc|price-desc|newest`. Default ordering is featured. Repeat `attribute=definitionUUID:valueUUID`: values within one definition are ORed and different definitions are ANDed.
+
+`GET /api/products/{slug}` returns the family and `variantSelection`. Representative price is the lowest active requestable variant, including `ON_REQUEST`; if none is requestable it is the lowest active price and the family is unavailable. Archived values are excluded. The default is the first requestable variant by configured ordering; variant images fall back to the gallery. Simple products need no selection. English product text falls back to Arabic when absent. See [public variant contract](VARIANT_PUBLIC_AND_INQUIRY_CONTRACT.md).
+
+`POST /api/customer-interest` requires `productId`, `customerName`, `customerPhone`, and `note`; `variantId` is required for variant families and invalid for simple products. The success data contains `status`, authoritative `priceUsdCents`, and selected `variantId` when applicable. The server computes the exchange rate and immutable snapshots; client values cannot override them. Handle 400 `VARIANT_SELECTION_REQUIRED` or `INVALID_VARIANT_SELECTION`, 409 `VARIANT_UNAVAILABLE` or `DUPLICATE_REQUEST`, and 404 `PRODUCT_UNAVAILABLE`.
+
+`GET /api/content` accepts repeated `section` values: `catalog`, `homepage`, `offers`, `services`, `settings`; omitted sections return all. `GET /api/services/{slug}` reads an active service. Public reads, docs and unauthenticated session handling passed production smoke tests; frontend integration itself remains to be completed and tested.
+
+The catalog fails closed above 10,000 matching families. Concurrent changes between its two query stages can affect detail results and ordering consistency for that request. All six production migrations were applied and verified, but no isolated rehearsal or snapshot restore test was performed.

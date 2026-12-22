@@ -30,4 +30,4 @@ is set to exactly `enabled` only after this API, Customer selector (LAP-94/95),
 and Admin views (LAP-96/97) are deployed together. Apply migrations in order:
 init, account issuer removal, variants, attributes, simplified entry, then
 `20261214030000_add_customer_request_variant_snapshots`. All are additive;
-existing requests remain valid. No migration here was applied.
+existing requests remain valid. Production migrations were applied and verified; see the release runbook.

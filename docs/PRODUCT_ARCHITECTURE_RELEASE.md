@@ -1,3 +1,5 @@
+> Production update: all six migrations were applied successfully; 24 products were preserved. An isolated rehearsal and snapshot restore test were not performed. Variant publication remains disabled.
+
 # Product architecture release runbook
 
 ## Owner approvals before any change

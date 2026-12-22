@@ -54,5 +54,4 @@ Existing `extraSpecs` JSON is preserved in the legacy public `specs` field. New
 Admin writes use only relational attributes; products without attributes return
 an empty array. Migration order is the initial migration, account issuer removal,
 `20261214000000_add_product_variants`, then
-`20261214010000_add_product_attributes`. LAP-90 publication gating remains until
-LAP-93 provides variant-aware public prices and customer inquiries.
+`20261214010000_add_product_attributes`. Variant-aware public prices and inquiries are implemented. Publication remains gated until coordinated frontend compatibility is approved.
