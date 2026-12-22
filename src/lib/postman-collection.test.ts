@@ -13,3 +13,13 @@ test('Postman collection covers every documented operation without credentials',
   assert.equal(collection.variable.find(variable => variable.key === 'baseUrl')?.value, 'https://api.pixelstoreonline.com');
   assert.doesNotMatch(JSON.stringify(collection), /session_token=|postgres(?:ql)?:\/\//i);
 });
+
+test('Postman collection represents documented query filters and JSON examples', () => {
+  const collection = createPostmanCollection();
+  const requests = collection.item.flatMap(group => group.item) as Array<{ request: { method: string; url: { raw: string; query: Array<{ key: string; disabled: boolean }> }; body?: { raw: string } } }>;
+  const catalog = requests.find(({ request }) => request.url.raw === '{{baseUrl}}/api/catalog');
+  const documented = openapiDocument.paths['/api/catalog'].get.parameters.filter(parameter => parameter.in === 'query').map(parameter => parameter.name);
+  assert.deepEqual(catalog?.request.url.query.map(query => query.key), documented);
+  assert.ok(catalog?.request.url.query.every(query => query.disabled));
+  for (const request of requests.filter(({ request }) => request.body)) assert.doesNotThrow(() => JSON.parse(request.request.body!.raw));
+});

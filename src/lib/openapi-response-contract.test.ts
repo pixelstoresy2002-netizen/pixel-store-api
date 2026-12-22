@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mapProduct } from './data/design-adapters.ts';
+import { mapPublicProductDetail, mapPublicService, mapPublicOffer } from './data/public-content-contract.ts';
+import { mapProductForAdmin } from './data/admin-product-contract.ts';
+import { mapCustomerRequestForAdmin } from './data/admin-contract.ts';
+import { openapiDocument } from './openapi.ts';
+import { customerInterestFailure } from './customer-interest-core.ts';
+
+type Schema = { $ref?: string; type?: string | readonly string[]; properties?: Record<string, Schema>; required?: readonly string[]; items?: Schema; anyOf?: readonly Schema[]; enum?: readonly unknown[]; const?: unknown };
+function matches(schema: Schema, value: unknown): boolean {
+  if (schema.$ref) return matches((openapiDocument.components.schemas as Record<string, Schema>)[schema.$ref.split('/').at(-1)!], value);
+  if (schema.anyOf) return schema.anyOf.some(s => matches(s, value));
+  if (schema.const !== undefined && schema.const !== value) return false;
+  if (schema.enum && !schema.enum.includes(value)) return false;
+  const type = value === null ? 'null' : Array.isArray(value) ? 'array' : Number.isInteger(value) ? 'integer' : typeof value;
+  if (schema.type && !(Array.isArray(schema.type) ? schema.type : [schema.type]).some(t => t === type || (t === 'number' && type === 'integer'))) return false;
+  if (schema.items && Array.isArray(value)) return value.every(item => matches(schema.items!, item));
+  if (schema.properties && value && typeof value === 'object' && !Array.isArray(value)) {
+    const object = value as Record<string, unknown>;
+    if (schema.required?.some(key => !(key in object))) return false;
+    if (Object.keys(object).some(key => !(key in schema.properties!))) return false;
+    return Object.entries(object).every(([key, item]) => matches(schema.properties![key], item));
+  }
+  return true;
+}
+const schemas = openapiDocument.components.schemas as Record<string, Schema>;
+const date = new Date('2026-01-01T00:00:00Z');
+const product = { id: 'id', slug: 'product', sku: 'P', nameAr: 'منتج', nameEn: null, descriptionAr: 'وصف', descriptionEn: null, priceUsdCents: 500, stockStatus: 'IN_STOCK' as const, condition: 'NEW' as const, isBestSeller: false, isNewArrival: false, isFeatured: false, isActive: true, createdAt: date, updatedAt: date, extraSpecs: null, category: { slug: 'category', parent: null }, brand: { slug: 'brand' }, useCaseTags: [], laptopSpecs: null, images: [], variantAxisName: 'Size', variants: [{ id: 'v', value: 'Large', priceUsdCents: 600, stockStatus: 'ON_REQUEST' as const, sortOrder: 0, isActive: true, image: null }] };
+const adminProduct = { ...product, category: { id: 'c', slug: 'category', nameAr: 'قسم', nameEn: 'Category' }, brand: { id: 'b', slug: 'brand', name: 'Brand' }, sortOrder: 0, images: [], variants: [] };
+
+test('catalog and detail response schemas match real mapped variants and pagination', () => {
+  const item = mapProduct(product);
+  const detail = mapPublicProductDetail({ ...product, offers: [] });
+  assert.ok(matches(schemas.CatalogData, { items: [item], pagination: { page: 1, limit: 24, total: 1, totalPages: 1 }, attributeFilters: [] }));
+  assert.ok(matches(schemas.ProductDetail, detail));
+  assert.equal(detail.variantSelection.items[0].requestable, true);
+  assert.equal(detail.priceUsdCents, 600);
+});
+
+test('admin create and update use the mapped product DTO schema', () => {
+  const item = mapProductForAdmin(adminProduct);
+  assert.ok(matches(schemas.AdminProduct, item));
+  for (const response of [openapiDocument.paths['/api/admin/products'].post.responses[201], openapiDocument.paths['/api/admin/products'].patch.responses[200]]) {
+    assert.ok(matches(response.content['application/json'].schema, { requestId: 'id', data: { item } }));
+  }
+});
+
+test('historical request schemas retain null and stored variant snapshots and SYP strings', () => {
+  const record = { id: 'r', customerName: 'Test', customerPhone: '0000000', note: null, adminNotes: null, productId: null, productNameArSnapshot: 'منتج', productNameEnSnapshot: 'Product', productSkuSnapshot: 'P', variantIdSnapshot: null, variantAxisNameSnapshot: null, variantValueSnapshot: null, usdPriceCentsSnapshot: 123, usdRateSnapshot: 12000, sypPriceSnapshot: 14760n, status: 'NEW' as const, createdAt: date, updatedAt: date };
+  for (const input of [record, { ...record, variantIdSnapshot: 'v', variantAxisNameSnapshot: 'Size', variantValueSnapshot: 'Large' }]) {
+    const item = mapCustomerRequestForAdmin(input);
+    assert.ok(matches(schemas.AdminCustomerRequest, item));
+    assert.equal(item.sypPriceSnapshot, '14760');
+  }
+});
+
+test('inquiry success and variant errors match actual persistence result codes', () => {
+  assert.ok(matches(schemas.InquirySuccess, { status: 'success', priceUsdCents: 600, variantId: 'v' }));
+  assert.deepEqual(customerInterestFailure('variant-required'), { httpStatus: 400, code: 'VARIANT_SELECTION_REQUIRED' });
+  assert.deepEqual(customerInterestFailure('variant-invalid'), { httpStatus: 400, code: 'INVALID_VARIANT_SELECTION' });
+  assert.deepEqual(customerInterestFailure('variant-unavailable'), { httpStatus: 409, code: 'VARIANT_UNAVAILABLE' });
+  assert.match(openapiDocument.paths['/api/customer-interest'].post.responses[400].description, /VARIANT_SELECTION_REQUIRED/);
+});
+
+test('public content service and offer DTOs satisfy their response schemas', () => {
+  const service = mapPublicService({ id: 's', slug: 'service', nameAr: 'خدمة', nameEn: 'Service', shortDescriptionAr: null, shortDescriptionEn: null, descriptionAr: 'وصف', descriptionEn: 'Description', highlights: null, workflowSteps: [], isFeatured: true, images: [] });
+  const offer = mapPublicOffer({ id: 'o', titleAr: 'عرض', titleEn: 'Offer', descriptionAr: null, descriptionEn: null, priceUsdCents: 100, startsAt: date, endsAt: date, product: { id: 'p', slug: 'product', sku: 'P', nameAr: 'منتج', nameEn: null, priceUsdCents: 200 } });
+  assert.ok(matches(schemas.PublicService, service));
+  assert.ok(matches(schemas.PublicOffer, offer));
+  assert.ok(matches(schemas.PublicContent, { services: [service], offers: [offer], settings: null }));
+});

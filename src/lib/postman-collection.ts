@@ -5,7 +5,7 @@ export function createPostmanCollection() {
   const groups = new Map<string, Array<object>>();
   for (const [path, methods] of Object.entries(openapiDocument.paths)) {
     for (const [method, value] of Object.entries(methods)) {
-      const operation = value as { summary: string; tags?: readonly string[]; description?: string; requestBody?: { content: Record<string, { schema: { $ref?: string } }> } };
+      const operation = value as { summary: string; tags?: readonly string[]; description?: string; parameters?: readonly { name: string; in: string; required?: boolean; description?: string }[]; requestBody?: { content: Record<string, { schema: { $ref?: string } }> } };
       const group = operation.tags?.[0] ?? 'API';
       const items = groups.get(group) ?? [];
       const resolvedPath = path.replace(/\{([^}]+)\}/g, '{{$1}}');
@@ -19,7 +19,7 @@ export function createPostmanCollection() {
         request: {
           method: method.toUpperCase(),
           header: schemaRef ? [{ key: 'Content-Type', value: 'application/json' }] : [],
-          url: { raw: `{{baseUrl}}${resolvedPath}`, host: ['{{baseUrl}}'], path: resolvedPath.slice(1).split('/') },
+          url: { raw: `{{baseUrl}}${resolvedPath}`, host: ['{{baseUrl}}'], path: resolvedPath.slice(1).split('/'), query: (operation.parameters ?? []).filter(parameter => parameter.in === 'query').map(parameter => ({ key: parameter.name, value: '', disabled: !parameter.required, description: parameter.description ?? '' })) },
           description: [operation.description, group === 'Admin' ? 'Requires an allowlisted Better Auth cookie session; browser mutations require an allowed Admin origin.' : undefined, schemaRef && !example ? 'Supply the required fields shown in OpenAPI before sending.' : undefined].filter(Boolean).join('\n'),
           ...(schemaRef && example ? { body: { mode: 'raw', raw: JSON.stringify(example, null, 2), options: { raw: { language: 'json' } } } } : {}),
         },
