@@ -127,8 +127,10 @@ export async function createAdminProductCore(
     const sku = input.sku ?? generateSku();
     try {
       return await runner.transaction(async (tx) => {
-        if (!await tx.category.findUnique({ where: { id: input.categoryId } })) return { kind: 'invalid-category' };
-        if (!await tx.brand.findUnique({ where: { id: input.brandId } })) return { kind: 'invalid-brand' };
+        const category = await tx.category.findUnique({ where: { id: input.categoryId } });
+        if (!category?.isActive) return { kind: 'invalid-category' };
+        const brand = await tx.brand.findUnique({ where: { id: input.brandId } });
+        if (!brand?.isActive) return { kind: 'invalid-brand' };
         const product = await tx.product.create({
           data: {
             ...input,

@@ -173,13 +173,25 @@ test('attribute filters retain OR values within a definition and AND across defi
   ] });
   assert.equal(result.total, 1);
   const where = (calls.stageOne[0] as { where: unknown }).where;
-  assert.deepEqual(where, { isActive: true, AND: [
+  assert.deepEqual(where, { isActive: true, category: { isActive: true }, brand: { isActive: true }, AND: [
     { attributes: { some: { attributeDefinitionId: definitionOne, attributeValueId: { in: [valueOne, valueTwo] } } } },
     { attributes: { some: { attributeDefinitionId: definitionTwo, attributeValueId: { in: [valueOne] } } } },
   ] });
   const facets = calls.attributes[0] as { where: { productAttributes: { some: { product: unknown } } }; select: { values: { where: { productAttributes: { some: { product: unknown } } } } } };
   assert.deepEqual(facets.where.productAttributes.some.product, where);
   assert.deepEqual(facets.select.values.where.productAttributes.some.product, where);
+});
+
+test('catalog keeps category and brand visibility when combining Customer filters', async () => {
+  reset([candidate('visible')]);
+  await getProducts({ categorySlug: 'laptops', brandSlugs: ['pixel'], q: 'gaming', attributeFilters: [
+    { definitionId: '550e8400-e29b-41d4-a716-446655440011', valueId: '550e8400-e29b-41d4-a716-446655440012' },
+  ] });
+  const where = (calls.stageOne[0] as { where: Record<string, unknown> }).where;
+  assert.deepEqual(where.category, { isActive: true, OR: [{ slug: 'laptops' }, { parent: { is: { slug: 'laptops' } } }] });
+  assert.deepEqual(where.brand, { isActive: true, slug: { in: ['pixel'] } });
+  assert.equal(where.isActive, true);
+  assert.equal((where.AND as unknown[]).length, 1);
 });
 
 test('10,000-family bound fails closed before detail reads or pagination output', async () => {

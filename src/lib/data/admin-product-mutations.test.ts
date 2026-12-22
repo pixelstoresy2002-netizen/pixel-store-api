@@ -22,7 +22,7 @@ function runner(tx: AdminProductTransactionClient): AdminProductTransactionRunne
 test('creation validates references in its transaction and maps the created DTO', async () => {
   const calls: string[] = [];
   const result = await createAdminProduct({ sku: 'PXL-1', slug: 'pixel-1', nameAr: 'منتج', nameEn: 'Product', priceUsdCents: 12345, categoryId: id, brandId: id }, runner({
-    category: { findUnique: async () => ({ id }) }, brand: { findUnique: async () => ({ id }) },
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: true }) },
     product: { create: async (args: unknown) => { calls.push((args as { data: { stockStatus: string } }).data.stockStatus); return record(); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
   }));
   assert.equal(result.kind, 'created');
@@ -36,7 +36,7 @@ test('creation generates an internal SKU, retries a generated collision, and pre
   const result = await createAdminProduct(adminProductCreateSchema.parse({
     slug: 'arabic-first-product', nameAr: 'منتج عربي', nameEn: '', descriptionEn: '', priceUsdCents: 12345, categoryId: id, brandId: id,
   }), runner({
-    category: { findUnique: async () => ({ id }) }, brand: { findUnique: async () => ({ id }) },
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: true }) },
     product: {
       create: async (args: unknown) => {
         const data = (args as { data: { sku: string; descriptionAr: string; descriptionEn: string | null } }).data;
@@ -60,7 +60,7 @@ test('creation generates an internal SKU, retries a generated collision, and pre
   const explicit = await createAdminProduct({
     sku: 'MERCHANT-SKU', slug: 'explicit-sku', nameAr: 'منتج', priceUsdCents: 1, categoryId: id, brandId: id,
   }, runner({
-    category: { findUnique: async () => ({ id }) }, brand: { findUnique: async () => ({ id }) },
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: true }) },
     product: { create: async (args: unknown) => { const data = (args as { data: { sku: string; descriptionEn: string | null } }).data; explicitSkus.push(data.sku); explicitDescriptions.push(data.descriptionEn); return record({ sku: 'MERCHANT-SKU', nameEn: null, descriptionEn: null }); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
   }), () => { throw new Error('must not generate when SKU was supplied'); });
   assert.equal(explicit.kind, 'created');
@@ -70,11 +70,19 @@ test('creation generates an internal SKU, retries a generated collision, and pre
 
 test('creation returns reference and duplicate conflicts without unrelated writes', async () => {
   const missing = await createAdminProduct({ sku: 'P', slug: 'p', nameAr: 'أ', nameEn: 'P', priceUsdCents: 0, categoryId: id, brandId: id }, runner({
-    category: { findUnique: async () => null }, brand: { findUnique: async () => ({ id }) }, product: { create: async () => { throw new Error('must not create'); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
+    category: { findUnique: async () => null }, brand: { findUnique: async () => ({ id, isActive: true }) }, product: { create: async () => { throw new Error('must not create'); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
   }));
   assert.deepEqual(missing, { kind: 'invalid-category' });
+  const inactiveCategory = await createAdminProduct({ sku: 'P', slug: 'p', nameAr: 'أ', priceUsdCents: 0, categoryId: id, brandId: id }, runner({
+    category: { findUnique: async () => ({ id, isActive: false }) }, brand: { findUnique: async () => ({ id, isActive: true }) }, product: { create: async () => { throw new Error('must not create'); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
+  }));
+  assert.deepEqual(inactiveCategory, { kind: 'invalid-category' });
+  const inactiveBrand = await createAdminProduct({ sku: 'P', slug: 'p', nameAr: 'أ', priceUsdCents: 0, categoryId: id, brandId: id }, runner({
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: false }) }, product: { create: async () => { throw new Error('must not create'); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
+  }));
+  assert.deepEqual(inactiveBrand, { kind: 'invalid-brand' });
   const conflict = await createAdminProduct({ sku: 'P', slug: 'p', nameAr: 'أ', nameEn: 'P', priceUsdCents: 0, categoryId: id, brandId: id }, runner({
-    category: { findUnique: async () => ({ id }) }, brand: { findUnique: async () => ({ id }) }, product: { create: async () => { throw { code: 'P2002' }; }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: true }) }, product: { create: async () => { throw { code: 'P2002' }; }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
   }));
   assert.deepEqual(conflict, { kind: 'conflict' });
 });

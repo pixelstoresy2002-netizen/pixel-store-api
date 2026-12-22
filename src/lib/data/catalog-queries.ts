@@ -28,7 +28,11 @@ const productInclude = {
 function productWhere(
   query: ReturnType<typeof normalizeProductListQuery>,
 ): Prisma.ProductWhereInput {
-  const where: Prisma.ProductWhereInput = { isActive: true };
+  const where: Prisma.ProductWhereInput = {
+    isActive: true,
+    category: { isActive: true },
+    brand: { isActive: true },
+  };
 
   if (query.q) {
     where.OR = [
@@ -38,14 +42,15 @@ function productWhere(
       { brand: { name: { contains: query.q, mode: 'insensitive' } } },
     ];
   }
-  if (query.subcategorySlug) where.category = { slug: query.subcategorySlug };
+  if (query.subcategorySlug) where.category = { isActive: true, slug: query.subcategorySlug };
   else if (query.categorySlug) {
     where.category = {
+      isActive: true,
       OR: [{ slug: query.categorySlug }, { parent: { is: { slug: query.categorySlug } } }],
     };
   }
-  if (query.brandSlug) where.brand = { slug: query.brandSlug };
-  else if (query.brandSlugs.length > 0) where.brand = { slug: { in: query.brandSlugs } };
+  if (query.brandSlug) where.brand = { isActive: true, slug: query.brandSlug };
+  else if (query.brandSlugs.length > 0) where.brand = { isActive: true, slug: { in: query.brandSlugs } };
   if (query.useCaseSlug) where.useCaseTags = { some: { slug: query.useCaseSlug } };
   if (query.condition) where.condition = query.condition;
   else if (query.conditions.length > 0) where.condition = { in: query.conditions };
