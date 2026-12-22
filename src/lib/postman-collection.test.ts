@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openapiDocument } from './openapi.ts';
 import { createPostmanCollection } from './postman-collection.ts';
+import { adminProductCreateSchema, adminProductUpdateSchema } from './admin-product-contract.ts';
 
 test('Postman collection covers every documented operation without credentials', () => {
   const collection = createPostmanCollection();
@@ -21,5 +22,26 @@ test('Postman collection represents documented query filters and JSON examples',
   const documented = openapiDocument.paths['/api/catalog'].get.parameters.filter(parameter => parameter.in === 'query').map(parameter => parameter.name);
   assert.deepEqual(catalog?.request.url.query.map(query => query.key), documented);
   assert.ok(catalog?.request.url.query.every(query => query.disabled));
+  const attributes = requests.find(({ request }) => request.method === 'GET' && request.url.raw === '{{baseUrl}}/api/admin/attributes');
+  assert.deepEqual(attributes?.request.url.query.map(query => query.key), ['page', 'limit']);
   for (const request of requests.filter(({ request }) => request.body)) assert.doesNotThrow(() => JSON.parse(request.request.body!.raw));
+});
+
+test('Postman create description and OpenAPI expose the atomic hidden-variant contract', () => {
+  const schema = openapiDocument.components.schemas.AdminProductCreateInput;
+  assert.equal(schema.properties.variantConfiguration.$ref, '#/components/schemas/AdminProductInitialVariantConfiguration');
+  const initial = openapiDocument.components.schemas.AdminProductInitialVariantConfiguration;
+  assert.equal(initial.properties.enabled.const, true);
+  assert.equal(initial.properties.variants.items.additionalProperties, false);
+  assert.equal('id' in initial.properties.variants.items.properties, false);
+  assert.equal('imageId' in initial.properties.variants.items.properties, false);
+  const collection = createPostmanCollection();
+  const requests = collection.item.flatMap(group => group.item) as Array<{ request: { method: string; url: { raw: string }; description: string; body?: { raw: string } } }>;
+  const create = requests.find(({ request }) => request.method === 'POST' && request.url.raw === '{{baseUrl}}/api/admin/products');
+  assert.match(create?.request.description ?? '', /atomically with an inactive product/);
+  assert.ok(create?.request.body);
+  assert.ok(adminProductCreateSchema.parse(JSON.parse(create.request.body.raw)).variantConfiguration);
+  const update = requests.find(({ request }) => request.method === 'PATCH' && request.url.raw === '{{baseUrl}}/api/admin/products');
+  assert.ok(update?.request.body);
+  assert.ok(adminProductUpdateSchema.parse(JSON.parse(update.request.body.raw)).variantConfiguration);
 });

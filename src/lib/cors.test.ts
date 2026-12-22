@@ -39,3 +39,14 @@ test('CORS preflight rejects untrusted origins without reflecting them', () => {
   assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null);
   assert.equal(denied.headers.get('Vary'), 'Origin');
 });
+
+test('localhost Admin CORS and Admin mutation authorization use independent exact allowlists', async () => {
+  const { isAllowedAdminOrigin } = await import('./cors.ts');
+  const env = { CORS_ALLOWED_ORIGINS: 'http://localhost:3001,https://admin.example', ADMIN_ALLOWED_ORIGINS: 'https://admin.example' };
+  const response = applyCors(new Request('https://api.example/api/auth/get-session', { headers: { Origin: 'http://localhost:3001' } }), new Response('{}'), env);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'http://localhost:3001');
+  assert.equal(response.headers.get('Access-Control-Allow-Credentials'), 'true');
+  assert.equal(isAllowedAdminOrigin('http://localhost:3001', env), false);
+  assert.equal(isAllowedAdminOrigin('http://localhost:3001', { ...env, ADMIN_ALLOWED_ORIGINS: 'https://admin.example,http://localhost:3001' }), true);
+  assert.equal(isAllowedAdminOrigin('http://localhost:3002', { ...env, ADMIN_ALLOWED_ORIGINS: 'https://admin.example,http://localhost:3001' }), false);
+});

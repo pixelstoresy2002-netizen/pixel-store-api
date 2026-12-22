@@ -28,8 +28,8 @@ export type AdminProductTransactionClient = {
   offer?: { count(args: unknown): Promise<number> };
   productImage?: { findUnique(args: unknown): Promise<{ id: string; productId: string } | null> };
   productVariant?: { findMany(args: unknown): Promise<StoredVariant[]>; create(args: unknown): Promise<StoredVariant>; update(args: unknown): Promise<StoredVariant> };
-  attributeDefinition?: { findUnique(args: unknown): Promise<{ id: string } | null>; create(args: unknown): Promise<{ id: string }> };
-  attributeValue?: { findUnique(args: unknown): Promise<{ id: string } | null>; create(args: unknown): Promise<{ id: string }> };
+  attributeDefinition?: { findUnique(args: unknown): Promise<{ id: string; nameEn?: string | null } | null>; create(args: unknown): Promise<{ id: string }> };
+  attributeValue?: { findUnique(args: unknown): Promise<{ id: string; attributeDefinitionId?: string } | null>; create(args: unknown): Promise<{ id: string }> };
   productAttribute?: { findMany(args: unknown): Promise<StoredAttribute[]>; create(args: unknown): Promise<StoredAttribute>; update(args: unknown): Promise<StoredAttribute>; deleteMany(args: unknown): Promise<{ count: number }> };
   product: { create(args: unknown): Promise<AdminProductRecord>; findUnique(args: unknown): Promise<ProductCurrentInput | AdminProductRecord | null>; updateMany(args: unknown): Promise<{ count: number }> };
 };
@@ -80,38 +80,64 @@ async function writeVariants(tx: AdminProductTransactionClient, productId: strin
   }
 }
 
-async function existingAttributes(
+type PreparedAttribute = { input: AttributeInput; definitionId?: string; valueId?: string };
+
+async function prepareAttributes(
   tx: AdminProductTransactionClient,
   productId: string,
   inputs: AttributeInput[],
-): Promise<StoredAttribute[] | null> {
-  if (!tx.productAttribute) throw new Error('Attribute transaction support is unavailable.');
+  createMissing: boolean,
+): Promise<PreparedAttribute[] | null> {
+  if (!tx.productAttribute || !tx.attributeDefinition || !tx.attributeValue) throw new Error('Attribute transaction support is unavailable.');
   const existing = await tx.productAttribute.findMany({ where: { productId } });
   const byId = new Map(existing.map((attribute) => [attribute.id, attribute]));
   const submittedIds = new Set<string>();
+  const definitionIds = new Set<string>();
+  const prepared: PreparedAttribute[] = [];
   for (const input of inputs) {
     if (input.id && (submittedIds.has(input.id) || !byId.has(input.id))) return null;
     if (input.id) submittedIds.add(input.id);
+    if ('definitionId' in input) {
+      const definition = await tx.attributeDefinition.findUnique({ where: { id: input.definitionId } });
+      const value = await tx.attributeValue.findUnique({ where: { id: input.valueId } });
+      if (!definition || !value || value.attributeDefinitionId !== definition.id || definitionIds.has(definition.id)) return null;
+      definitionIds.add(definition.id);
+      prepared.push({ input, definitionId: definition.id, valueId: value.id });
+    } else {
+      const normalizedName = normalizeAttributeIdentity(input.nameAr);
+      const definition = await tx.attributeDefinition.findUnique({ where: { normalizedName } });
+      if (!definition && !createMissing) return null;
+      if (definition && definitionIds.has(definition.id)) return null;
+      if (definition) definitionIds.add(definition.id);
+      const normalizedValue = normalizeAttributeIdentity(input.valueAr);
+      const value = definition ? await tx.attributeValue.findUnique({ where: { attributeDefinitionId_normalizedValue: { attributeDefinitionId: definition.id, normalizedValue } } }) : null;
+      if (!value && !createMissing) return null;
+      // Do not add a value to a shared definition when the supplied English
+      // label contradicts its existing English identity.
+      if (!value && definition?.nameEn && input.nameEn && normalizeAttributeIdentity(definition.nameEn) !== normalizeAttributeIdentity(input.nameEn)) return null;
+      prepared.push({ input, definitionId: definition?.id, valueId: value?.id });
+    }
   }
-  return existing;
+  return prepared;
 }
 
 async function writeAttributes(
   tx: AdminProductTransactionClient,
   productId: string,
-  inputs: AttributeInput[],
+  prepared: PreparedAttribute[],
 ) {
   if (!tx.attributeDefinition || !tx.attributeValue || !tx.productAttribute) throw new Error('Attribute transaction support is unavailable.');
-  const submittedIds = new Set(inputs.flatMap((input) => input.id ? [input.id] : []));
+  const submittedIds = new Set(prepared.flatMap(({ input }) => input.id ? [input.id] : []));
   await tx.productAttribute.deleteMany({ where: { productId, ...(submittedIds.size ? { id: { notIn: [...submittedIds] } } : {}) } });
-  for (const input of inputs) {
-    const normalizedName = normalizeAttributeIdentity(input.nameAr);
-    let definition = await tx.attributeDefinition.findUnique({ where: { normalizedName } });
-    if (!definition) definition = await tx.attributeDefinition.create({ data: { normalizedName, nameAr: normalizeAttributeText(input.nameAr), nameEn: input.nameEn?.trim() || null } });
-    const normalizedValue = normalizeAttributeIdentity(input.valueAr);
-    let value = await tx.attributeValue.findUnique({ where: { attributeDefinitionId_normalizedValue: { attributeDefinitionId: definition.id, normalizedValue } } });
-    if (!value) value = await tx.attributeValue.create({ data: { attributeDefinitionId: definition.id, normalizedValue, valueAr: normalizeAttributeText(input.valueAr), valueEn: input.valueEn?.trim() || null } });
-    const data = { attributeDefinitionId: definition.id, attributeValueId: value.id, sortOrder: input.sortOrder };
+  for (const { input, definitionId: existingDefinitionId, valueId: existingValueId } of prepared) {
+    let definitionId = existingDefinitionId;
+    let valueId = existingValueId;
+    if (!('definitionId' in input)) {
+      if (!definitionId) definitionId = (await tx.attributeDefinition.create({ data: { normalizedName: normalizeAttributeIdentity(input.nameAr), nameAr: normalizeAttributeText(input.nameAr), nameEn: input.nameEn?.trim() || null } })).id;
+      if (!valueId) valueId = (await tx.attributeValue.create({ data: { attributeDefinitionId: definitionId, normalizedValue: normalizeAttributeIdentity(input.valueAr), valueAr: normalizeAttributeText(input.valueAr), valueEn: input.valueEn?.trim() || null } })).id;
+    }
+    if (!definitionId || !valueId) throw new Error('Attribute references were not prepared.');
+    const data = { attributeDefinitionId: definitionId, attributeValueId: valueId, sortOrder: input.sortOrder };
     if (input.id) await tx.productAttribute.update({ where: { id: input.id }, data });
     else await tx.productAttribute.create({ data: { productId, ...data } });
   }
@@ -131,13 +157,24 @@ export async function createAdminProductCore(
         if (!category?.isActive) return { kind: 'invalid-category' };
         const brand = await tx.brand.findUnique({ where: { id: input.brandId } });
         if (!brand?.isActive) return { kind: 'invalid-brand' };
+        const { variantConfiguration, ...productInput } = input;
+        const representative = variantConfiguration && resolveVariantRepresentativePricing(variantConfiguration.variants);
         const product = await tx.product.create({
           data: {
-            ...input,
+            ...productInput,
             sku,
             descriptionAr: input.descriptionAr ?? input.nameAr,
             descriptionEn: input.descriptionEn ?? null,
-            stockStatus: 'IN_STOCK',
+            stockStatus: representative?.stockStatus ?? 'IN_STOCK',
+            ...(variantConfiguration ? {
+              isActive: false,
+              variantAxisName: variantConfiguration.axisName,
+              variants: { create: variantConfiguration.variants.map((variant) => ({
+                ...variant,
+                value: variant.value.trim().replace(/\s+/gu, ' '),
+                normalizedValue: normalizeVariantValue(variant.value),
+              })) },
+            } : {}),
           },
           include: productRecordInclude,
         });
@@ -182,16 +219,15 @@ export async function updateAdminProductMetadataCore(input: AdminProductUpdateIn
       }
       if (input.isActive === true && (current.variantAxisName !== null || configuration?.enabled) && !isVariantPublicReleaseEnabled()) return { kind: 'variant-public-release-required' };
       if (attributeConfiguration && (!tx.attributeDefinition || !tx.attributeValue || !tx.productAttribute)) throw new Error('Attribute transaction support is unavailable.');
-      if (attributeConfiguration) {
-        if (!await existingAttributes(tx, input.id, attributeConfiguration.items)) return { kind: 'invalid-attribute' };
-      }
+      const preparedAttributes = attributeConfiguration ? await prepareAttributes(tx, input.id, attributeConfiguration.items, attributeConfiguration.createMissing !== false) : null;
+      if (attributeConfiguration && !preparedAttributes) return { kind: 'invalid-attribute' };
       const { id, expectedUpdatedAt, variantConfiguration, attributeConfiguration: ignoredAttributeConfiguration, ...metadata } = input;
       void expectedUpdatedAt; void variantConfiguration; void ignoredAttributeConfiguration;
       const updateData = { ...metadata, ...variantData, ...(configuration || attributeConfiguration ? { updatedAt: new Date() } : {}) };
       const update = await tx.product.updateMany({ where: { id, updatedAt: current.updatedAt }, data: updateData });
       if (!update.count) return { kind: 'conflict' };
       if (variantWrites.length > 0) await writeVariants(tx, id, variantWrites);
-      if (attributeConfiguration) await writeAttributes(tx, id, attributeConfiguration.items);
+      if (preparedAttributes) await writeAttributes(tx, id, preparedAttributes);
       const product = await productRecord(tx, id);
       return product ? { kind: 'updated', item: mapProductForAdmin(product) } : { kind: 'not-found' };
     });

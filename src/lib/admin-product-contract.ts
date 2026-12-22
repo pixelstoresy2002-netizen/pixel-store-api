@@ -26,23 +26,6 @@ export const adminProductListInputSchema = z.object({
   order: z.enum(sortOrders).default('desc'),
 });
 
-export const adminProductCreateSchema = z.object({
-  sku: z.preprocess(
-    (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
-    skuSchema.optional(),
-  ),
-  slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  nameAr: z.string().trim().min(1).max(200),
-  nameEn: optionalText(200),
-  descriptionAr: z.string().trim().min(1).max(10_000).optional(),
-  descriptionEn: optionalText(10_000),
-  priceUsdCents: z.number().int().min(0).max(100_000_000),
-  categoryId: z.uuid(),
-  brandId: z.uuid(),
-}).strict();
-
-export type AdminProductCreateInput = z.infer<typeof adminProductCreateSchema>;
-
 const adminProductVariantValueSchema = z.object({
   id: z.uuid().optional(),
   value: z.string().trim().min(1).max(120),
@@ -90,6 +73,37 @@ export const adminProductVariantConfigurationSchema = z.discriminatedUnion('enab
 
 export type AdminProductVariantConfigurationInput = z.infer<typeof adminProductVariantConfigurationSchema>;
 
+// A new product has no owned images or existing variant IDs to reference.
+const initialVariantValueSchema = adminProductVariantValueSchema.omit({ id: true, imageId: true });
+const initialVariantConfigurationSchema = z.object({
+  enabled: z.literal(true),
+  axisName: z.string().trim().min(1).max(80),
+  variants: z.array(initialVariantValueSchema).min(1).max(100),
+}).strict().superRefine((configuration, context) => {
+  uniqueVariantValues(configuration, context);
+  if (!configuration.variants.some((variant) => variant.isActive)) {
+    context.addIssue({ code: 'custom', message: 'An enabled configuration needs one active variant.', path: ['variants'] });
+  }
+});
+
+export const adminProductCreateSchema = z.object({
+  sku: z.preprocess(
+    (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
+    skuSchema.optional(),
+  ),
+  slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  nameAr: z.string().trim().min(1).max(200),
+  nameEn: optionalText(200),
+  descriptionAr: z.string().trim().min(1).max(10_000).optional(),
+  descriptionEn: optionalText(10_000),
+  priceUsdCents: z.number().int().min(0).max(100_000_000),
+  categoryId: z.uuid(),
+  brandId: z.uuid(),
+  variantConfiguration: initialVariantConfigurationSchema.optional(),
+}).strict();
+
+export type AdminProductCreateInput = z.infer<typeof adminProductCreateSchema>;
+
 const adminProductAttributeSchema = z.object({
   id: z.uuid().optional(),
   nameAr: z.string().trim().min(1).max(80),
@@ -99,11 +113,25 @@ const adminProductAttributeSchema = z.object({
   sortOrder: z.number().int().min(0).max(10_000),
 }).strict();
 
+const adminProductAttributeReferenceSchema = z.object({
+  id: z.uuid().optional(),
+  definitionId: z.uuid(),
+  valueId: z.uuid(),
+  sortOrder: z.number().int().min(0).max(10_000),
+}).strict();
+
 export const adminProductAttributeConfigurationSchema = z.object({
-  items: z.array(adminProductAttributeSchema).max(40),
+  items: z.array(z.union([adminProductAttributeSchema, adminProductAttributeReferenceSchema])).max(40),
+  createMissing: z.boolean().optional(),
 }).strict().superRefine((configuration, context) => {
   const names = new Set<string>();
+  const definitions = new Set<string>();
   for (const [index, attribute] of configuration.items.entries()) {
+    if ('definitionId' in attribute) {
+      if (definitions.has(attribute.definitionId)) context.addIssue({ code: 'custom', message: 'Definitions must be unique.', path: ['items', index, 'definitionId'] });
+      definitions.add(attribute.definitionId);
+      continue;
+    }
     const normalized = normalizeAttributeIdentity(attribute.nameAr);
     if (names.has(normalized)) {
       context.addIssue({ code: 'custom', message: 'Attribute names must be unique after normalization.', path: ['items', index, 'nameAr'] });

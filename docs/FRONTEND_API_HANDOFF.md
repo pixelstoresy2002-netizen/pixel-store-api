@@ -1,5 +1,7 @@
 # Frontend API handoff
 
+The hidden variant POST and Admin attribute-reference/ID contracts below are part of the local release and require backend deployment before production use. Existing production continues to serve its deployed contract until then.
+
 The API origin is `https://api.pixelstoreonline.com`. Use the backend for data and pricing; frontends do not connect to the database. Interactive reference and machine contract are at `/docs` and `/openapi.json`; the generated Postman collection is at `/postman-collection.json`.
 
 Public reads and inquiry submission need no Admin session. Most API successes are `{ "requestId": "…", "data": … }`; errors are `{ "requestId": "…", "error": { "code": "…", "message": "…" } }`. `/api/health` returns `{ "status": "ok" }`; Better Auth responses follow its own contract. Handle 400 validation, 401 session, 403 origin/access, 404 missing, 409 conflict, and 503 unavailable. Browser clients use `credentials: 'include'` for Admin. The backend must allow the exact browser origin in its CORS and Admin origin configuration; mutations also check the Admin origin. Better Auth uses an HttpOnly cookie and an allowlisted Admin email, not a bearer token.
@@ -14,7 +16,40 @@ Public reads and inquiry submission need no Admin session. Most API successes ar
 {"slug":"sample-product","nameAr":"منتج","priceUsdCents":12500,"categoryId":"11111111-1111-4111-8111-111111111111","brandId":"22222222-2222-4222-8222-222222222222"}
 ```
 
-`PATCH /api/admin/products` requires product `id`, the returned `expectedUpdatedAt`, and at least one editable field. `variantConfiguration` replaces the single-axis configuration; each value has `value`, `priceUsdCents`, `stockStatus`, `sortOrder`, `isActive`, optional existing `id` and optional product-owned `imageId`. `attributeConfiguration.items` is a complete ordered list with `nameAr`, `valueAr`, `sortOrder`, optional English text, and optional existing association `id`. See [product variants](PRODUCT_VARIANTS.md) and [attributes](PRODUCT_ATTRIBUTES.md). Conflicts require refresh; 400 `INVALID_VARIANT` or `INVALID_ATTRIBUTE`, 404 `INVALID_VARIANT_IMAGE`, and 409 publication/offer/disable conflicts are possible. The publication switch remains disabled until both frontend integrations are compatible and activation is approved.
+For a new variant product, submit the configuration in the initial POST. Product and variants are created atomically with `isActive: false`; the existing simple POST stays unchanged. Initial values cannot contain IDs or image IDs, and at least one must be active. Use actual active reference IDs:
+
+```json
+{
+  "slug": "sample-variant-product",
+  "nameAr": "منتج متعدد الخيارات",
+  "priceUsdCents": 1000,
+  "categoryId": "11111111-1111-4111-8111-111111111111",
+  "brandId": "22222222-2222-4222-8222-222222222222",
+  "variantConfiguration": {
+    "enabled": true,
+    "axisName": "Capacity",
+    "variants": [{ "value": "64 GB", "priceUsdCents": 1000, "stockStatus": "ON_REQUEST", "sortOrder": 0, "isActive": true }]
+  }
+}
+```
+
+To change the draft, use its returned product ID, variant ID and latest `updatedAt` as `expectedUpdatedAt`:
+
+```json
+{
+  "id": "33333333-3333-4333-8333-333333333333",
+  "expectedUpdatedAt": "2026-12-14T10:00:00.000Z",
+  "variantConfiguration": {
+    "enabled": true,
+    "axisName": "Capacity",
+    "variants": [{ "id": "44444444-4444-4444-8444-444444444444", "value": "64 GB", "priceUsdCents": 1100, "stockStatus": "IN_STOCK", "sortOrder": 0, "isActive": true }]
+  }
+}
+```
+
+These IDs and timestamp are placeholders. Do not publish while the variant release gate is disabled; a visibility PATCH is rejected with `VARIANT_PUBLIC_RELEASE_REQUIRED`. See the variants guide for image ownership and offer restrictions.
+
+`PATCH /api/admin/products` requires product `id`, the returned `expectedUpdatedAt`, and at least one editable field. `variantConfiguration` replaces the single-axis configuration; each value has `value`, `priceUsdCents`, `stockStatus`, `sortOrder`, `isActive`, optional existing `id` and optional product-owned `imageId`. Load selectable canonical pairs from protected `GET /api/admin/attributes?page=1&limit=20` and paginate through `data.pagination.totalPages`; each pair has `definitionId`, `valueId`, and nullable-English `name`/`value`. `attributeConfiguration.items` is the complete list of `{definitionId,valueId,sortOrder,id?}` associations (maximum 40); preserve association IDs when editing. Omit the configuration to retain it, or send `items: []` to remove all. For compatibility, text-based items create missing shared records when `createMissing` is omitted or true; set it to false to reject missing references. Existing canonical translations are not updated; a conflicting English definition label prevents creation of a new value. Product POST does not accept attributes. `extraSpecs` and variants remain unchanged when omitted. See [product variants](PRODUCT_VARIANTS.md) and [attributes](PRODUCT_ATTRIBUTES.md). Conflicts require refresh; 400 `INVALID_VARIANT` or `INVALID_ATTRIBUTE`, 404 `INVALID_VARIANT_IMAGE`, and 409 publication/offer/disable conflicts are possible. The publication switch remains disabled until both frontend integrations are compatible and activation is approved.
 
 `GET /api/admin/customer-requests` accepts `page`, `limit`, `status`, and `q`. Historical `variant` is null for simple products or `{id, axisName, value}` from the stored snapshot. `usdPriceCentsSnapshot`, `usdRateSnapshot`, and string `sypPriceSnapshot` are historical values. `PATCH` requires `id`, `expectedUpdatedAt`, and `status` and/or `adminNotes`; it preserves snapshots. Handle 409 `REQUEST_CONFLICT` by refreshing.
 

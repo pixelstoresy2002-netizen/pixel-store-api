@@ -41,6 +41,10 @@ It is not safe to roll back to an older Prisma/API build after new products with
 null English fields are created, even though the new public DTO has Arabic
 fallback. Deploy the new API before allowing null-English product creation.
 
+## Pending Admin API release
+
+The local Admin API release adds atomic hidden variant-product creation and paginated protected attribute references with ID-based association writes. These capabilities require deployment before frontend use. Existing text-based attribute requests retain missing-record creation by default; `createMissing:false` rejects missing text. A conflicting nonempty English definition label blocks creating a new value under an existing definition. No new migration is part of this release. Keep variant publication disabled and coordinate frontend compatibility before any later activation.
+
 ## Production sequence
 
 1. Confirm backup/recovery ownership and production migration status.

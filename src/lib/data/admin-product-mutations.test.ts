@@ -140,3 +140,61 @@ test('PATCH treats a zero-row conditional update as conflict and propagates tran
     /transaction failed/,
   );
 });
+
+const draftInput = {
+  slug: 'draft-family', nameAr: 'منتج', priceUsdCents: 1000, categoryId: id, brandId: id,
+  variantConfiguration: { enabled: true, axisName: 'Capacity', variants: [
+    { value: ' 64   GB ', priceUsdCents: 800, stockStatus: 'ON_REQUEST', sortOrder: 0, isActive: true },
+    { value: '128 GB', priceUsdCents: 1200, stockStatus: 'OUT_OF_STOCK', sortOrder: 1, isActive: true },
+  ] },
+};
+
+test('variant creation writes a hidden product and its values together and maps the resulting DTO', async () => {
+  const writes: unknown[] = [];
+  const result = await createAdminProduct(adminProductCreateSchema.parse(draftInput), runner({
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: true }) },
+    product: { create: async (args) => {
+      writes.push(args);
+      return record({ isActive: false, stockStatus: 'ON_REQUEST', variantAxisName: 'Capacity', variants: [
+        { id, value: '64 GB', priceUsdCents: 800, stockStatus: 'ON_REQUEST', imageId: null, image: null, sortOrder: 0, isActive: true, createdAt: later, updatedAt: later },
+      ] });
+    }, findUnique: async () => null, updateMany: async () => { throw new Error('no follow-up write'); } },
+  }));
+  assert.equal(writes.length, 1);
+  const data = (writes[0] as { data: { isActive: boolean; stockStatus: string; variantAxisName: string; variantConfiguration?: unknown; variants: { create: Array<{ value: string; normalizedValue: string }> } } }).data;
+  assert.equal(data.isActive, false);
+  assert.equal(data.stockStatus, 'ON_REQUEST');
+  assert.equal(data.variantAxisName, 'Capacity');
+  assert.equal(data.variantConfiguration, undefined);
+  assert.equal(data.variants.create.length, 2);
+  assert.equal(data.variants.create[0].value, '64 GB');
+  assert.equal(data.variants.create[0].normalizedValue, '64 gb');
+  assert.equal(result.kind, 'created');
+  if (result.kind === 'created') {
+    assert.equal(result.item.isActive, false);
+    assert.equal(result.item.variants.representative?.priceUsdCents, 800);
+  }
+});
+
+test('initial variants reject invalid and foreign references before any persistence', () => {
+  const first = draftInput.variantConfiguration.variants[0];
+  for (const variants of [
+    [first, { ...first, value: '64 gb' }],
+    [{ ...first, id }], [{ ...first, imageId: id }], [{ ...first, imageId: null }],
+    [{ ...first, isActive: false }], [{ ...first, priceUsdCents: -1 }],
+    [{ ...first, stockStatus: 'UNKNOWN' }],
+  ]) {
+    assert.equal(adminProductCreateSchema.safeParse({ ...draftInput, variantConfiguration: { ...draftInput.variantConfiguration, variants } }).success, false);
+  }
+  assert.equal(adminProductCreateSchema.safeParse({ ...draftInput, variantConfiguration: { enabled: false } }).success, false);
+  assert.equal(adminProductCreateSchema.safeParse({ ...draftInput, isActive: true }).success, false);
+});
+
+test('a failed nested variant create propagates without a second product write', async () => {
+  let writes = 0;
+  await assert.rejects(createAdminProduct(adminProductCreateSchema.parse({ ...draftInput, sku: 'EXPLICIT' }), runner({
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: true }) },
+    product: { create: async () => { writes++; throw new Error('nested create failed'); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
+  })), /nested create failed/);
+  assert.equal(writes, 1);
+});

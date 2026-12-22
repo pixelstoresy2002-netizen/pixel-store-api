@@ -59,6 +59,7 @@ export const responseSchemas = {
   }, ['catalog', 'homepage', 'offers', 'services', 'settings']),
   AdminProduct: adminProduct,
   AdminProductList: obj({ items: arr(ref('AdminProduct')), pagination: ref('Pagination'), references: obj({ categories: arr(categoryReference), brands: arr(brandReference) }) }, ['references']),
+  AdminAttributeReferences: obj({ items: arr(obj({ definitionId: str, valueId: str, name: adminAttributeText, value: adminAttributeText })), pagination: ref('Pagination') }),
   AdminCustomerRequest: request,
   AdminCustomerRequestList: obj({ items: arr(ref('AdminCustomerRequest')), pagination: ref('Pagination') }),
   InquirySuccess: obj({ status: { const: 'success' }, priceUsdCents: num, variantId: str }, ['variantId']),

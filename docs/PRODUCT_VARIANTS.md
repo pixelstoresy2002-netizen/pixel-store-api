@@ -1,8 +1,31 @@
 # Single-axis product variants (LAP-90)
 
+The initial-configuration POST described below is pending backend deployment; confirm the deployed API version before using it in production.
+
 Admin manages variants through `PATCH /api/admin/products`, using the same
 allowlisted Better Auth session, exact Admin origin validation, JSON envelope,
 and `expectedUpdatedAt` optimistic concurrency as other product changes.
+
+## Create a hidden variant product
+
+`POST /api/admin/products` creates the product and initial variants in one transaction. It always sets `isActive: false` when `variantConfiguration` is supplied, even if publication is enabled. Simple-product POSTs without this field retain their existing behavior. Use active category and brand UUIDs:
+
+```json
+{
+  "slug": "sample-variant-product",
+  "nameAr": "منتج متعدد الخيارات",
+  "priceUsdCents": 1000,
+  "categoryId": "11111111-1111-4111-8111-111111111111",
+  "brandId": "22222222-2222-4222-8222-222222222222",
+  "variantConfiguration": {
+    "enabled": true,
+    "axisName": "Capacity",
+    "variants": [{ "value": "64 GB", "priceUsdCents": 1000, "stockStatus": "ON_REQUEST", "sortOrder": 0, "isActive": true }]
+  }
+}
+```
+
+An initial configuration must be enabled, have at least one active value and unique normalized values. Omit variant IDs and `imageId` at creation: a new product has no owned images. Invalid input returns `400 VALIDATION_ERROR` before persistence. After creation, use the returned product and variant IDs and `updatedAt` in a PATCH. An image may only be attached if it already belongs to that product. Initial `priceUsdCents` is the required product-level price; variant prices determine the representative price. New products have no offers; existing product offers must be disabled before enabling variants.
 
 ## Request
 

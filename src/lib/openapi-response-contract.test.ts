@@ -46,6 +46,15 @@ test('admin create and update use the mapped product DTO schema', () => {
   }
 });
 
+test('admin attribute reference and product association DTOs match documented schemas', () => {
+  const references = { items: [{ definitionId: 'definition', valueId: 'value', name: { ar: 'الاتصال', en: null }, value: { ar: 'لاسلكي', en: 'Wireless' } }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } };
+  assert.ok(matches(schemas.AdminAttributeReferences, references));
+  const item = mapProductForAdmin({ ...adminProduct, attributes: [{ id: 'association', sortOrder: 0, createdAt: date, updatedAt: date, attributeDefinition: { id: 'definition', normalizedName: 'الاتصال', nameAr: 'الاتصال', nameEn: null }, attributeValue: { id: 'value', normalizedValue: 'لاسلكي', valueAr: 'لاسلكي', valueEn: 'Wireless' } }] });
+  assert.ok(matches(schemas.AdminProduct, item));
+  assert.equal(item.attributes[0].definitionId, references.items[0].definitionId);
+  assert.equal(item.attributes[0].valueId, references.items[0].valueId);
+});
+
 test('historical request schemas retain null and stored variant snapshots and SYP strings', () => {
   const record = { id: 'r', customerName: 'Test', customerPhone: '0000000', note: null, adminNotes: null, productId: null, productNameArSnapshot: 'منتج', productNameEnSnapshot: 'Product', productSkuSnapshot: 'P', variantIdSnapshot: null, variantAxisNameSnapshot: null, variantValueSnapshot: null, usdPriceCentsSnapshot: 123, usdRateSnapshot: 12000, sypPriceSnapshot: 14760n, status: 'NEW' as const, createdAt: date, updatedAt: date };
   for (const input of [record, { ...record, variantIdSnapshot: 'v', variantAxisNameSnapshot: 'Size', variantValueSnapshot: 'Large' }]) {
