@@ -111,11 +111,14 @@ function mapSpecifications(value: unknown): CatalogProductDTO['specs'] {
   return value.flatMap((item) => {
     if (typeof item !== 'object' || item === null || Array.isArray(item)) return [];
     const record = item as Record<string, unknown>;
-    const strings = ['labelAr', 'labelEn', 'valueAr', 'valueEn'].map((key) => record[key]);
-    if (!strings.every((itemValue) => typeof itemValue === 'string' && itemValue.length > 0)) return [];
+    const labelAr = typeof record.labelAr === 'string' ? record.labelAr.trim() : '';
+    const valueAr = typeof record.valueAr === 'string' ? record.valueAr.trim() : '';
+    if (!labelAr || !valueAr) return [];
+    const labelEn = typeof record.labelEn === 'string' && record.labelEn.trim() ? record.labelEn : '';
+    const valueEn = typeof record.valueEn === 'string' && record.valueEn.trim() ? record.valueEn : '';
     return [{
-      label: bilingual(record.labelAr as string, record.labelEn as string),
-      value: bilingual(record.valueAr as string, record.valueEn as string),
+      label: bilingual(labelAr, labelEn || labelAr),
+      value: bilingual(valueAr, valueEn || valueAr),
     }];
   });
 }

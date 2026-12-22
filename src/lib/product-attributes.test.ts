@@ -42,3 +42,23 @@ test('public product DTO exposes structured attributes without changing legacy s
   assert.deepEqual(item.attributes, [{ id: 'association', definitionId, valueId: valueOne, name: { ar: 'الاتصال', en: 'الاتصال' }, value: { ar: 'لاسلكي', en: 'لاسلكي' }, sortOrder: 0 }]);
   assert.deepEqual(item.specs, []);
 });
+
+test('legacy specifications retain Arabic-only entries and bilingual text without accepting empty values', () => {
+  const item = mapProduct({
+    id: 'product', slug: 'product', sku: 'PXL-1', nameAr: 'منتج', nameEn: null, descriptionAr: 'وصف', descriptionEn: null,
+    priceUsdCents: 500, stockStatus: 'IN_STOCK', condition: 'NEW', isBestSeller: false, isNewArrival: false, isFeatured: false, isActive: true,
+    createdAt: new Date('2026-12-14T00:00:00.000Z'), updatedAt: new Date('2026-12-14T00:00:00.000Z'),
+    extraSpecs: [
+      { labelAr: 'الضمان', valueAr: 'سنة', labelEn: null, valueEn: '' },
+      { labelAr: 'Processor', labelEn: ' Processor ', valueAr: 'Intel', valueEn: ' Intel ' },
+      { labelAr: '  ', valueAr: 'invalid' },
+      { labelAr: 'Valid', valueAr: null },
+      'invalid',
+    ],
+    category: { slug: 'accessories', parent: null }, brand: { slug: 'pixel' }, useCaseTags: [], laptopSpecs: null, images: [],
+  });
+  assert.deepEqual(item.specs, [
+    { label: { ar: 'الضمان', en: 'الضمان' }, value: { ar: 'سنة', en: 'سنة' } },
+    { label: { ar: 'Processor', en: ' Processor ' }, value: { ar: 'Intel', en: ' Intel ' } },
+  ]);
+});
