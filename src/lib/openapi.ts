@@ -95,6 +95,13 @@ export const openapiDocument = {
       get: { tags: ['Authentication'], summary: 'Better Auth GET handler', description: 'The get-session subpath returns BetterAuthSessionResponse (null when signed out). Other subpaths return provider-defined responses.', parameters: [{ name: 'path', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Provider-defined Better Auth response.' }, 503: { description: 'Authentication environment is not configured.' } } },
       post: { tags: ['Authentication'], summary: 'Better Auth POST handler', description: 'Provider-defined request schema. Browser callers must originate from a configured trusted Admin origin.', parameters: [{ name: 'path', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Provider-defined Better Auth response.' }, 403: { description: 'Untrusted origin.' }, 503: { description: 'Authentication environment is not configured.' } } },
     },
+    '/api/admin/analytics': {
+      get: {
+        tags: ['Admin'], summary: 'Read aggregate dashboard counts', security: [{ betterAuthCookie: [] }],
+        description: 'Products active means isActive; requests include every status. Active offers are enabled and within [startsAt, endsAt), irrespective of product visibility or discount validity. Active services have isActive true. No revenue or customer details are returned.',
+        responses: { 200: jsonResponse('Snapshot of dashboard counts.', responseRef('AdminAnalytics')), 401: errorResponse('ADMIN_AUTH_REQUIRED.'), 403: errorResponse('ADMIN_ACCESS_DENIED.'), 503: errorResponse('ADMIN_ANALYTICS_UNAVAILABLE.') },
+      },
+    },
     '/api/admin/attributes': {
       get: {
         tags: ['Admin'], summary: 'List selectable attribute definition/value pairs', security: [{ betterAuthCookie: [] }],
@@ -169,7 +176,7 @@ export function validateOpenApiDocument(document: unknown): document is typeof o
   const requiredOperations = [
     ['/api/health', 'get'], ['/api/catalog', 'get'], ['/api/products/{slug}', 'get'],
     ['/api/content', 'get'], ['/api/services/{slug}', 'get'], ['/api/customer-interest', 'post'],
-    ['/api/auth/{path}', 'get'], ['/api/auth/{path}', 'post'], ['/api/admin/attributes', 'get'], ['/api/admin/products', 'get'],
+    ['/api/auth/{path}', 'get'], ['/api/auth/{path}', 'post'], ['/api/admin/analytics', 'get'], ['/api/admin/attributes', 'get'], ['/api/admin/products', 'get'],
     ['/api/admin/products', 'post'], ['/api/admin/products', 'patch'],
     ['/api/admin/customer-requests', 'get'], ['/api/admin/customer-requests', 'patch'],
   ];
