@@ -43,3 +43,5 @@ ManagedMedia migration `20261224000000_add_managed_media` is newly prepared loca
 - Cloudinary implementation uses Basic authentication as documented by the provider; actual provider integration is not verified. ManagedMedia migration and sha256 fingerprint are unapplied. PENDING uploads require manual reconciliation; optional idempotency key avoids duplicate provider calls. No remote deletion endpoint is provided.
 - `/integration/customer` and new API contracts are local and not yet publicly deployed. Current live `/api/version` is 404, hence active production SHA is not independently known.
 - Finish real database-backed inquiry concurrency/rate limiting, tag-category association editing, complete validated provisioning and real deployment/acceptance. Resolve BE-01–BE-16 once the actual numbered questions are available; the Linear summary does not contain their exact text.
+
+- `0ba1330`: managed media, banner operations, galleries, customer handoff, manifest plan and release documents. Linear comments were posted to LAP-24/69/68/70/71/72/73/75/22/98/99/100/101/102/76/82; no statuses changed.

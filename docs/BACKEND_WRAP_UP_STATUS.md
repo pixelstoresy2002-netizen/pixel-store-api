@@ -19,4 +19,4 @@ Verification: Prisma validate/generate, typecheck, lint, 136 isolated tests, 33 
 
 Release sequence: independently confirm target and recovery point and inspect migration history; verify real PostgreSQL semantics and apply the new forward migration only under the owner's approved safe release procedure; configure Cloudinary and the already-approved `PIXEL_STORE_VARIANT_PUBLICATION=enabled` through authorized Vercel access; review and push commits with owner-controlled release; verify active deployed SHA and contracts; populate only reviewed planned pre-launch content without overwrite; complete Admin and Customer acceptance and controlled inquiry plan. Old applied migrations must never be rewritten.
 
-Linear status: implementation and gaps should be posted to existing issue IDs, with no issue marked done solely for mocked results.
+Linear: evidence and remaining gaps posted to LAP-24, LAP-69, LAP-68, LAP-70, LAP-71, LAP-72, LAP-73, LAP-75, LAP-22, LAP-98, LAP-99, LAP-100, LAP-101, LAP-102, LAP-76 and LAP-82. No issue was marked done or reassigned.
