@@ -44,6 +44,9 @@ test('admin create and update use the mapped product DTO schema', () => {
   for (const response of [openapiDocument.paths['/api/admin/products'].post.responses[201], openapiDocument.paths['/api/admin/products'].patch.responses[200]]) {
     assert.ok(matches(response.content['application/json'].schema, { requestId: 'id', data: { item } }));
   }
+  const withSpecs = mapProductForAdmin({ ...adminProduct, laptopSpecs: { processor: 'CPU', memory: null, storage: '1 TB', display: null } });
+  assert.ok(matches(schemas.AdminProduct, withSpecs));
+  assert.equal(withSpecs.laptopSpecs?.storage, '1 TB');
 });
 
 test('admin attribute reference and product association DTOs match documented schemas', () => {

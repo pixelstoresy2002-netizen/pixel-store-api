@@ -13,3 +13,5 @@ Variant creation remains atomic and hidden; later publishing must pass the exist
 Release dependency: unapplied ManagedMedia migration, validated production target/backup and owner-controlled deployment; Cloudinary environment variables must be configured server-side and the real upload path accepted. No actual Cloudinary uploads or PostgreSQL concurrency checks were performed.
 
 Local-only taxonomy addition: tag list includes `categoryIds`; tag POST/PATCH accepts complete `categoryIds` replacement, `[]` clears, omission preserves, inactive/unknown IDs fail with `INVALID_CATEGORIES`. Product tags remain independent.
+
+Local-only product PATCH can partially update `laptopSpecs` processor/memory/storage/display; omission preserves and null removes the product-owned specification. Existing legacy specifications are unchanged.

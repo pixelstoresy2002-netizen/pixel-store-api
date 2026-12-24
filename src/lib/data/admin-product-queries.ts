@@ -31,6 +31,7 @@ export const adminProductSelect = {
   updatedAt: true,
   category: { select: { id: true, slug: true, nameAr: true, nameEn: true } },
   brand: { select: { id: true, slug: true, name: true } },
+  laptopSpecs: { select: { processor: true, memory: true, storage: true, display: true } },
   images: {
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     take: 5,

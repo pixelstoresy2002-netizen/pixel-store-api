@@ -23,6 +23,7 @@ const adminVariant = obj({ id: str, value: str, priceUsdCents: num, stockStatus:
 const adminProduct = obj({
   id: str, sku: str, slug: str, name: ref('BilingualText'), description: ref('BilingualText'), category: obj({ id: str, slug: str, name: ref('BilingualText') }), brand: obj({ id: str, slug: str, name: str }),
   condition: ref('ProductCondition'), isActive: bool, stockStatus: ref('StockStatus'), priceUsdCents: num,
+  laptopSpecs: { anyOf: [obj({ processor: nullableString, memory: nullableString, storage: nullableString, display: nullableString }), { type: 'null' }] },
   variants: obj({ enabled: bool, axisName: nullableString, items: arr(adminVariant), representative: { anyOf: [representative, { type: 'null' }] } }),
   attributes: arr(obj({ id: str, definitionId: str, valueId: str, name: adminAttributeText, value: adminAttributeText, sortOrder: num, createdAt: dt, updatedAt: dt })),
   useCaseTags: arr(obj({ id: str, slug: str, name: ref('BilingualText') })),

@@ -30,6 +30,7 @@ export type AdminProductTransactionClient = {
   offer?: { count(args: unknown): Promise<number> };
   productImage?: { findUnique(args: unknown): Promise<{ id: string; productId: string } | null>; findMany?(args: unknown): Promise<StoredImage[]>; update?(args: unknown): Promise<unknown>; deleteMany?(args: unknown): Promise<{ count: number }>; create?(args: unknown): Promise<unknown> };
   managedMedia?: { findMany(args: unknown): Promise<Array<{ id: string; publicId: string; url: string | null }>> };
+  laptopSpecs?: { upsert(args: unknown): Promise<unknown>; deleteMany(args: unknown): Promise<{ count: number }> };
   useCaseTag?: { findMany(args: unknown): Promise<Array<{ id: string }>> };
   productVariant?: { findMany(args: unknown): Promise<StoredVariant[]>; create(args: unknown): Promise<StoredVariant>; update(args: unknown): Promise<StoredVariant> };
   attributeDefinition?: { findUnique(args: unknown): Promise<{ id: string; nameEn?: string | null } | null>; create(args: unknown): Promise<{ id: string }> };
@@ -42,7 +43,7 @@ export type ProductSkuGenerator = () => string;
 export type AdminProductCreateResult = { kind: 'created'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'conflict' };
 export type AdminProductUpdateResult = { kind: 'updated'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'not-found' } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'invalid-tag' } | { kind: 'invalid-gallery' } | { kind: 'gallery-variant-conflict' } | { kind: 'invalid-variant' } | { kind: 'invalid-image' } | { kind: 'invalid-attribute' } | { kind: 'variant-public-release-required' } | { kind: 'variant-offer-conflict' } | { kind: 'product-offer-price-conflict' } | { kind: 'variant-disable-conflict' } | { kind: 'conflict' };
 
-const productRecordInclude = { category: true, brand: true, images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 5 }, variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { image: { select: { id: true, url: true } } } }, useCaseTags: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }, attributes: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { attributeDefinition: true, attributeValue: true } } };
+const productRecordInclude = { category: true, brand: true, laptopSpecs: { select: { processor: true, memory: true, storage: true, display: true } }, images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 5 }, variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { image: { select: { id: true, url: true } } } }, useCaseTags: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }, attributes: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { attributeDefinition: true, attributeValue: true } } };
 const unique = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 const serializationConflict = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2034';
 function currentProduct(value: ProductCurrentInput | AdminProductRecord | null): ProductCurrent | null { return value ? { id: value.id, updatedAt: value.updatedAt, isActive: value.isActive ?? false, stockStatus: value.stockStatus ?? 'IN_STOCK', variantAxisName: value.variantAxisName ?? null, categoryId: 'categoryId' in value ? value.categoryId : undefined, brandId: 'brandId' in value ? value.brandId : undefined } : null; }
@@ -279,13 +280,16 @@ export async function updateAdminProductMetadataCore(input: AdminProductUpdateIn
       if (attributeConfiguration && (!tx.attributeDefinition || !tx.attributeValue || !tx.productAttribute)) throw new Error('Attribute transaction support is unavailable.');
       const preparedAttributes = attributeConfiguration ? await prepareAttributes(tx, input.id, attributeConfiguration.items, attributeConfiguration.createMissing !== false) : null;
       if (attributeConfiguration && !preparedAttributes) return { kind: 'invalid-attribute' };
-      const { id, expectedUpdatedAt, variantConfiguration, attributeConfiguration: ignoredAttributeConfiguration, useCaseTagIds, galleryConfiguration, ...metadata } = input;
+      const { id, expectedUpdatedAt, variantConfiguration, attributeConfiguration: ignoredAttributeConfiguration, useCaseTagIds, galleryConfiguration, laptopSpecs, ...metadata } = input;
       void expectedUpdatedAt; void variantConfiguration; void ignoredAttributeConfiguration;
-      const updateData = { ...metadata, ...variantData, ...(configuration || attributeConfiguration || useCaseTagIds || galleryConfiguration ? { updatedAt: new Date() } : {}) };
+      if (laptopSpecs !== undefined && !tx.laptopSpecs) throw new Error('Laptop specification transaction support is unavailable.');
+      const updateData = { ...metadata, ...variantData, ...(configuration || attributeConfiguration || useCaseTagIds || galleryConfiguration || laptopSpecs !== undefined ? { updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)) } : {}) };
       const update = await tx.product.updateMany({ where: { id, updatedAt: current.updatedAt }, data: updateData });
       if (!update.count) return { kind: 'conflict' };
       if (useCaseTagIds) await tx.product.update!({ where: { id }, data: { useCaseTags: { set: useCaseTagIds.map((tagId) => ({ id: tagId })) } } });
       if (preparedGallery?.kind === 'prepared') await writeGallery(tx, id, preparedGallery);
+      if (laptopSpecs === null) await tx.laptopSpecs!.deleteMany({ where: { productId: id } });
+      else if (laptopSpecs !== undefined) await tx.laptopSpecs!.upsert({ where: { productId: id }, create: { productId: id, ...laptopSpecs }, update: laptopSpecs });
       if (variantWrites.length > 0) await writeVariants(tx, id, variantWrites);
       if (preparedAttributes) await writeAttributes(tx, id, preparedAttributes);
       const product = await productRecord(tx, id);

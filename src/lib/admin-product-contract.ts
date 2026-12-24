@@ -174,6 +174,7 @@ export const adminProductUpdateSchema = z.object({
   sortOrder: z.number().int().min(0).max(10_000).optional(),
   useCaseTagIds: z.array(z.uuid()).max(20).refine((ids) => new Set(ids).size === ids.length, 'Tag IDs must be unique.').optional(),
   galleryConfiguration: adminProductGalleryConfigurationSchema.optional(),
+  laptopSpecs: z.object({ processor: optionalText(200), memory: optionalText(200), storage: optionalText(200), display: optionalText(200) }).strict().refine((value) => Object.keys(value).length > 0, 'Provide at least one specification.').nullable().optional(),
   isActive: z.boolean().optional(),
   categoryId: z.uuid().optional(),
   brandId: z.uuid().optional(),

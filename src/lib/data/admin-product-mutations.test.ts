@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { adminProductCreateSchema } from '../admin-product-contract.ts';
+import { adminProductCreateSchema, adminProductUpdateSchema } from '../admin-product-contract.ts';
 import { createAdminProductCore as createAdminProduct, updateAdminProductMetadataCore as updateAdminProductMetadata, type AdminProductTransactionRunner } from './admin-product-mutation-core.ts';
 import type { AdminProductTransactionClient } from './admin-product-mutations.ts';
 
@@ -18,6 +18,29 @@ const record = (overrides = {}) => ({
 function runner(tx: AdminProductTransactionClient): AdminProductTransactionRunner {
   return { transaction: async (callback) => callback(tx) };
 }
+
+test('laptop specification edits are versioned and preserve unrelated product fields', async () => {
+  const writes: Array<{ operation: string; args: unknown }> = []; let reads = 0;
+  const tx: AdminProductTransactionClient = {
+    category: { findUnique: async () => null }, brand: { findUnique: async () => null },
+    product: { create: async () => record(), findUnique: async () => reads++ % 2 === 0 ? { id, updatedAt: later } : record({ laptopSpecs: { processor: 'CPU', memory: null, storage: null, display: null } }), updateMany: async (args) => { writes.push({ operation: 'product', args }); return { count: 1 }; } },
+    laptopSpecs: { upsert: async (args) => { writes.push({ operation: 'upsert', args }); }, deleteMany: async (args) => { writes.push({ operation: 'delete', args }); return { count: 1 }; } },
+  };
+  const base = { id, expectedUpdatedAt: later.toISOString() };
+  const input = adminProductUpdateSchema.parse({ ...base, laptopSpecs: { processor: ' CPU ' } });
+  const result = await updateAdminProductMetadata(input, runner(tx));
+  assert.equal(result.kind, 'updated');
+  assert.equal(result.kind === 'updated' && result.item.laptopSpecs?.processor, 'CPU');
+  assert.deepEqual(writes[1], { operation: 'upsert', args: { where: { productId: id }, create: { productId: id, processor: 'CPU' }, update: { processor: 'CPU' } } });
+  assert.deepEqual(Object.keys((writes[0].args as { data: object }).data), ['updatedAt']);
+  writes.length = 0;
+  assert.equal((await updateAdminProductMetadata({ ...base, laptopSpecs: null }, runner(tx))).kind, 'updated');
+  assert.deepEqual(writes[1], { operation: 'delete', args: { where: { productId: id } } });
+  writes.length = 0;
+  assert.equal((await updateAdminProductMetadata({ ...base, nameAr: 'تحديث' }, runner(tx))).kind, 'updated');
+  assert.equal(writes.length, 1);
+  assert.equal(adminProductUpdateSchema.safeParse({ ...base, laptopSpecs: {} }).success, false);
+});
 
 test('creation validates references in its transaction and maps the created DTO', async () => {
   const calls: string[] = [];

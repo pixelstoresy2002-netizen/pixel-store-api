@@ -22,6 +22,7 @@ export interface AdminProductRecord {
   updatedAt: Date;
   category: { id: string; slug: string; nameAr: string; nameEn: string };
   brand: { id: string; slug: string; name: string };
+  laptopSpecs?: { processor: string | null; memory: string | null; storage: string | null; display: string | null } | null;
   images: Array<{
     id: string;
     url: string;
@@ -60,6 +61,7 @@ export interface AdminProductDTO {
   description: { ar: string; en: string };
   category: { id: string; slug: string; name: { ar: string; en: string } };
   brand: { id: string; slug: string; name: string };
+  laptopSpecs: { processor: string | null; memory: string | null; storage: string | null; display: string | null } | null;
   condition: 'NEW' | 'USED';
   isActive: boolean;
   stockStatus: 'IN_STOCK' | 'OUT_OF_STOCK' | 'ON_REQUEST';
@@ -121,6 +123,7 @@ export function mapProductForAdmin(record: AdminProductRecord): AdminProductDTO 
       name: { ar: record.category.nameAr, en: record.category.nameEn },
     },
     brand: { id: record.brand.id, slug: record.brand.slug, name: record.brand.name },
+    laptopSpecs: record.laptopSpecs ? { ...record.laptopSpecs } : null,
     condition: record.condition,
     isActive: record.isActive,
     stockStatus: record.stockStatus,

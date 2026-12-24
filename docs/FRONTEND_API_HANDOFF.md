@@ -90,3 +90,7 @@ The local `20261224000000_add_managed_media` migration is not applied. Verify ta
 ### Local-only inquiry safety update
 
 The unreleased API bounds request bodies to 8192 bytes (`413 REQUEST_TOO_LARGE`). The 45-second duplicate check uses normalized phone, product, and selected variant (null for simple products). A PostgreSQL-backed guard serializes attempts per normalized phone and limits that phone to 10 attempts per fixed 15-minute window beginning with the first attempt; further attempts return `429 RATE_LIMITED` and `Retry-After: 900`. A phone-based limit does not prevent callers from varying phone numbers; no distributed IP limit is claimed. Guard keys are HMACs using the server secret, not plain phone values; bounded opportunistic cleanup removes old guard rows, never customer requests. These changes and the additive migration are local only, not deployed or tested on real PostgreSQL.
+
+### Local-only laptop specifications
+
+Admin product DTOs include `laptopSpecs`: null or `{processor,memory,storage,display}` with nullable strings. Product PATCH accepts `laptopSpecs` as a partial field update (blank strings normalize to null); omit to preserve all, or send null to remove the product-owned specification. It requires `expectedUpdatedAt` and is atomic with other changes; legacy `extraSpecs`, attributes and variants are untouched when omitted. The change is local only and has not had real PostgreSQL acceptance.
