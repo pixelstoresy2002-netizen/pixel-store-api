@@ -61,6 +61,7 @@ export const responseSchemas = {
   AdminProductList: obj({ items: arr(ref('AdminProduct')), pagination: ref('Pagination'), references: obj({ categories: arr(categoryReference), brands: arr(brandReference) }) }, ['references']),
   AdminAttributeReferences: obj({ items: arr(obj({ definitionId: str, valueId: str, name: adminAttributeText, value: adminAttributeText })), pagination: ref('Pagination') }),
   AdminAnalytics: obj({ products: obj({ total: num, active: num }), customerRequests: obj({ total: num, byStatus: obj({ NEW: num, CONTACTED: num, IN_PROGRESS: num, COMPLETED: num, CANCELLED: num }) }), offers: obj({ active: num }), services: obj({ active: num }), asOf: dt }),
+  AdminSettings: obj({ id: str, storeNameAr: str, storeNameEn: str, storeDescriptionAr: nullableString, storeDescriptionEn: nullableString, usdToSypRate: num, phone: nullableString, whatsapp: nullableString, email: nullableString, addressAr: nullableString, addressEn: nullableString, facebook: nullableString, instagram: nullableString, createdAt: dt, updatedAt: dt }),
   AdminCustomerRequest: request,
   AdminCustomerRequestList: obj({ items: arr(ref('AdminCustomerRequest')), pagination: ref('Pagination') }),
   InquirySuccess: obj({ status: { const: 'success' }, priceUsdCents: num, variantId: str }, ['variantId']),
