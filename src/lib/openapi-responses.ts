@@ -75,7 +75,7 @@ export const responseSchemas = {
   AdminTaxonomyList: { oneOf: [
     obj({ kind: { const: 'categories' }, items: arr(obj({ id: str, slug: str, nameAr: str, nameEn: str, parentId: nullableString, isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt, _count: obj({ products: num, children: num }) })), pagination: ref('Pagination') }),
     obj({ kind: { const: 'brands' }, items: arr(obj({ id: str, slug: str, name: str, isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt, _count: obj({ products: num }) })), pagination: ref('Pagination') }),
-    obj({ kind: { const: 'use-case-tags' }, items: arr(obj({ id: str, slug: str, nameAr: str, nameEn: str, isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt, _count: obj({ products: num, categories: num }) })), pagination: ref('Pagination') }),
+    obj({ kind: { const: 'use-case-tags' }, items: arr(obj({ id: str, slug: str, nameAr: str, nameEn: str, categoryIds: arr(str), isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt, _count: obj({ products: num, categories: num }) })), pagination: ref('Pagination') }),
   ] },
   AdminTaxonomyRecord: { anyOf: [
     obj({ id: str, slug: str, nameAr: str, nameEn: str, parentId: nullableString, descriptionAr: nullableString, descriptionEn: nullableString, imageUrl: nullableString, imagePublicId: nullableString, isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt }),

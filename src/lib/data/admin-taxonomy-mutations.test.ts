@@ -17,15 +17,18 @@ const updatedAt = new Date('2026-12-24T10:00:00.000Z');
 let parents = new Map<string, { parentId: string | null; isActive: boolean }>(); let references = { children: 0, products: 0 }; const writes: unknown[] = [];
 let otherReferences = { products: 0, categories: 0 };
 let assetReady = true;
+let activeCategoryCount = 0;
 const category = {
   findUnique: async (args: unknown) => { const q = args as { where: { id: string }; select: { _count?: unknown } }; return q.select._count ? { id, updatedAt, parentId: null, isActive: true, _count: references } : parents.get(q.where.id) ?? null; },
   create: async (args: unknown) => { writes.push(args); return { id }; },
   updateMany: async (args: unknown) => { writes.push(args); return { count: 1 }; },
   findUniqueOrThrow: async () => ({ id }),
+  count: async () => activeCategoryCount,
 };
 const brand = { findUnique: async () => ({ updatedAt, _count: otherReferences }), updateMany: async (args: unknown) => { writes.push(args); return { count: 1 }; }, findUniqueOrThrow: async () => ({ id }), create: async (args: unknown) => { writes.push(args); return { id }; } };
+const useCaseTag = { ...brand, update: async (args: unknown) => { writes.push(args); return { id }; } };
 const managedMedia = { findUnique: async () => assetReady ? { id: parent, status: 'READY', url: 'https://example.test/owned', publicId: 'owned' } : null };
-Reflect.set(globalThis, '__taxonomyMutationPrisma', { $transaction: async (fn: (tx: unknown) => Promise<unknown>, options: unknown) => { assert.deepEqual(options, { isolationLevel: 'Serializable' }); return fn({ category, brand, useCaseTag: brand, managedMedia }); } });
+Reflect.set(globalThis, '__taxonomyMutationPrisma', { $transaction: async (fn: (tx: unknown) => Promise<unknown>, options: unknown) => { assert.deepEqual(options, { isolationLevel: 'Serializable' }); return fn({ category, brand, useCaseTag, managedMedia }); } });
 const { mutateTaxonomy } = await import('./admin-taxonomy-mutations.ts');
 const base = { id, expectedUpdatedAt: updatedAt.toISOString() };
 
@@ -64,4 +67,31 @@ test('category image updates accept only READY managed assets and can detach wit
   assert.deepEqual((writes[0] as { data: unknown }).data, { imageUrl: 'https://example.test/owned', imagePublicId: 'owned' });
   assert.equal((await mutateTaxonomy('categories', { ...base, mediaId: null }, true)).kind, 'updated');
   assert.deepEqual((writes[1] as { data: unknown }).data, { imageUrl: null, imagePublicId: null });
+});
+test('tag category associations validate active IDs, replace or clear atomically, and preserve omission', async () => {
+  writes.length = 0; otherReferences = { products: 0, categories: 0 }; activeCategoryCount = 0;
+  assert.equal((await mutateTaxonomy('use-case-tags', { ...base, categoryIds: [parent] }, true)).kind, 'invalid-categories');
+  assert.equal((await mutateTaxonomy('use-case-tags', { ...base, categoryIds: [parent, parent] }, true)).kind, 'invalid');
+  assert.equal(writes.length, 0);
+  activeCategoryCount = 1;
+  assert.equal((await mutateTaxonomy('use-case-tags', { ...base, categoryIds: [parent] }, true)).kind, 'updated');
+  assert.deepEqual((writes[1] as { data: { categories: unknown } }).data.categories, { set: [{ id: parent }] });
+  assert.ok((writes[1] as { data: { updatedAt: Date } }).data.updatedAt > updatedAt);
+  writes.length = 0; activeCategoryCount = 0;
+  assert.equal((await mutateTaxonomy('use-case-tags', { ...base, categoryIds: [] }, true)).kind, 'updated');
+  assert.deepEqual((writes[1] as { data: { categories: unknown } }).data.categories, { set: [] });
+  writes.length = 0;
+  assert.equal((await mutateTaxonomy('use-case-tags', { ...base, nameAr: 'تجربة' }, true)).kind, 'updated');
+  assert.equal(writes.length, 1);
+  assert.equal((await mutateTaxonomy('use-case-tags', { ...base, expectedUpdatedAt: '2020-01-01T00:00:00.000Z', categoryIds: [] }, true)).kind, 'conflict');
+  assert.equal(writes.length, 1);
+});
+test('tag creation connects only validated active category IDs', async () => {
+  writes.length = 0; activeCategoryCount = 0;
+  const input = { slug: 'demo-tag', nameAr: 'تجربة', nameEn: 'Demo', categoryIds: [parent] };
+  assert.equal((await mutateTaxonomy('use-case-tags', input, false)).kind, 'invalid-categories');
+  assert.equal(writes.length, 0);
+  activeCategoryCount = 1;
+  assert.equal((await mutateTaxonomy('use-case-tags', input, false)).kind, 'created');
+  assert.deepEqual((writes[0] as { data: { categories: unknown } }).data.categories, { connect: [{ id: parent }] });
 });

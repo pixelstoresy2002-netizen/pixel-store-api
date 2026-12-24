@@ -14,7 +14,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 let authorization = 'APPROVED'; let transactions = 0; const calls: unknown[] = [];
-const model = { count: async (args: unknown) => { calls.push(args); return 21; }, findMany: async (args: unknown) => { calls.push(args); return [{ id: 'one', slug: 'demo', isActive: false }]; } };
+const model = { count: async (args: unknown) => { calls.push(args); return 21; }, findMany: async (args: unknown) => { calls.push(args); return [{ id: 'one', slug: 'demo', isActive: false, categories: [{ id: 'category-a' }] }]; } };
 Reflect.set(globalThis, '__taxonomyAccess', async () => ({ authorization }));
 Reflect.set(globalThis, '__taxonomyPrisma', { $transaction: async (fn: (tx: unknown) => Promise<unknown>, options: unknown) => { transactions++; assert.deepEqual(options, { isolationLevel: 'RepeatableRead' }); return fn({ category: model, brand: model, useCaseTag: model }); } });
 const { GET, POST } = await import('../../app/api/admin/taxonomy/[kind]/route.ts');
@@ -34,6 +34,7 @@ test('taxonomy reads include inactive records and stable bounded pages for all t
     calls.length = 0;
     const response = await GET(new Request('https://example.test?page=2&limit=20&active=false&q=demo'), context(kind));
     assert.equal(response.status, 200); const body = await response.json();
+    if (kind === 'use-case-tags') assert.deepEqual(body.data.items[0].categoryIds, ['category-a']);
     assert.equal(body.data.kind, kind); assert.deepEqual(body.data.pagination, { page: 2, limit: 20, total: 21, totalPages: 2 });
     const args = calls[1] as { where: { isActive: boolean }; skip: number; take: number; orderBy: unknown };
     assert.equal(args.where.isActive, false); assert.equal(args.skip, 20); assert.equal(args.take, 20);

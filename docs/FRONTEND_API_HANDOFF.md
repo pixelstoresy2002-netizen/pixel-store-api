@@ -80,3 +80,8 @@ The catalog fails closed above 10,000 matching families. In the local release, i
 `GET/POST/PATCH /api/admin/banners` manages HERO/PROMO with maximum 5/2 total records including archived, READY managed image IDs and optimistic concurrency. New banners default inactive. Supported new destinations are `/`, `/catalog`, `/offers`, `/services`, and `/contact`; other destinations are rejected. Static product/service destination management is not implemented.
 
 The local `20261224000000_add_managed_media` migration is not applied. Verify target and backup and apply the reviewed migration before deploying code that reads this table. The owner approved `PIXEL_STORE_VARIANT_PUBLICATION=enabled`; actual Vercel configuration and active deployment identity remain unverified.
+
+
+### Local-only taxonomy association update
+
+`GET /api/admin/taxonomy/use-case-tags` includes `categoryIds` per tag. Protected tag POST/PATCH accepts up to 100 distinct active category UUIDs in `categoryIds`. PATCH replaces the full association set; omit it to preserve associations, or pass `[]` to unlink all. This does not alter product tags or structured attributes. `expectedUpdatedAt` is required on PATCH. Missing or inactive categories return `400 INVALID_CATEGORIES`; duplicates fail validation. This contract is local-only until deployment and has not been tested against PostgreSQL.

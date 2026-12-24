@@ -11,3 +11,5 @@ Product PATCH can replace tag associations and product gallery; service PATCH ca
 Variant creation remains atomic and hidden; later publishing must pass the existing gate and validation. The owner has approved enabling the flag, but its actual deployed state is unknown. Attribute item associations replace the full set; omission preserves them and extraSpecs/variants.
 
 Release dependency: unapplied ManagedMedia migration, validated production target/backup and owner-controlled deployment; Cloudinary environment variables must be configured server-side and the real upload path accepted. No actual Cloudinary uploads or PostgreSQL concurrency checks were performed.
+
+Local-only taxonomy addition: tag list includes `categoryIds`; tag POST/PATCH accepts complete `categoryIds` replacement, `[]` clears, omission preserves, inactive/unknown IDs fail with `INVALID_CATEGORIES`. Product tags remain independent.

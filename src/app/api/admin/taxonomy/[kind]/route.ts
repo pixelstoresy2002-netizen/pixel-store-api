@@ -39,7 +39,8 @@ export async function GET(request: Request, context: Context) {
       }
       const total = await tx.useCaseTag.count({ where });
       const pagination = adminProductPagination(total, query.page, query.limit);
-      const items = await tx.useCaseTag.findMany({ where, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], skip: (pagination.page - 1) * pagination.limit, take: pagination.limit, select: { id: true, slug: true, nameAr: true, nameEn: true, isActive: true, sortOrder: true, createdAt: true, updatedAt: true, _count: { select: { products: true, categories: true } } } });
+      const records = await tx.useCaseTag.findMany({ where, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], skip: (pagination.page - 1) * pagination.limit, take: pagination.limit, select: { id: true, slug: true, nameAr: true, nameEn: true, isActive: true, sortOrder: true, createdAt: true, updatedAt: true, categories: { select: { id: true }, orderBy: { id: 'asc' } }, _count: { select: { products: true, categories: true } } } });
+      const items = records.map(({ categories, ...record }) => ({ ...record, categoryIds: categories.map((category) => category.id) }));
       return { kind, items, pagination };
     }, { isolationLevel: 'RepeatableRead' });
     return json(publicApiSuccess(requestId, result));
@@ -64,6 +65,7 @@ async function mutate(request: Request, context: Context, update: boolean) {
     if (result.kind === 'invalid') return fail(400, 'VALIDATION_ERROR', 'Taxonomy fields are invalid.');
     if (result.kind === 'invalid-parent') return fail(400, 'INVALID_CATEGORY_PARENT', 'Category parent is invalid, inactive or would form a cycle.');
     if (result.kind === 'invalid-media') return fail(400, 'INVALID_MEDIA', 'Managed image was not found or is not ready.');
+    if (result.kind === 'invalid-categories') return fail(400, 'INVALID_CATEGORIES', 'One or more categories are invalid or inactive.');
     if (result.kind === 'not-found') return fail(404, 'TAXONOMY_NOT_FOUND', 'Taxonomy record was not found.');
     if (result.kind === 'referenced') return fail(409, 'TAXONOMY_REFERENCED', 'Referenced taxonomy records cannot be archived.');
     if (result.kind === 'conflict') return fail(409, 'TAXONOMY_CONFLICT', 'Taxonomy record changed or conflicts with another record.');

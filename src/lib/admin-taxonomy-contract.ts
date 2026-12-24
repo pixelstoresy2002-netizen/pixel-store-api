@@ -5,7 +5,7 @@ const common = { slug, sortOrder: z.number().int().min(0).max(10000).optional(),
 const schemas = {
   categories: z.object({ ...common, nameAr: localized, nameEn: localized, parentId: z.uuid().nullable().optional(), mediaId: z.uuid().nullable().optional() }).strict(),
   brands: z.object({ ...common, name: localized }).strict(),
-  'use-case-tags': z.object({ ...common, nameAr: localized, nameEn: localized }).strict(),
+  'use-case-tags': z.object({ ...common, nameAr: localized, nameEn: localized, categoryIds: z.array(z.uuid()).max(100).refine((ids) => new Set(ids).size === ids.length, 'Category IDs must be unique.').optional() }).strict(),
 };
 export type TaxonomyKind = keyof typeof schemas;
 export function isTaxonomyKind(value: string): value is TaxonomyKind { return Object.hasOwn(schemas, value); }

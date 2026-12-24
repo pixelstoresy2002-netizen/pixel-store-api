@@ -37,8 +37,9 @@ export async function mutateTaxonomy(kind: TaxonomyKind, body: unknown, update: 
           const { kind: ignored, ...data } = value; void ignored;
           return { kind: 'created', item: await tx.brand.create({ data: { ...data, normalizedName: normalizeAttributeIdentity(data.name) } }) } as const;
         }
-        const { kind: ignored, ...data } = value; void ignored;
-        return { kind: 'created', item: await tx.useCaseTag.create({ data }) } as const;
+        const { kind: ignored, categoryIds, ...data } = value; void ignored;
+        if (categoryIds && await tx.category.count({ where: { id: { in: categoryIds }, isActive: true } }) !== categoryIds.length) return { kind: 'invalid-categories' } as const;
+        return { kind: 'created', item: await tx.useCaseTag.create({ data: { ...data, ...(categoryIds ? { categories: { connect: categoryIds.map((id) => ({ id })) } } : {}) } }) } as const;
       }
       const { id, expectedUpdatedAt } = value;
       if (value.kind === 'categories') {
@@ -69,9 +70,12 @@ export async function mutateTaxonomy(kind: TaxonomyKind, body: unknown, update: 
       if (!current) return { kind: 'not-found' } as const;
       if (current.updatedAt.toISOString() !== expectedUpdatedAt) return { kind: 'conflict' } as const;
       if (value.isActive === false && (current._count.products || current._count.categories)) return { kind: 'referenced' } as const;
-      const { kind: ignored, id: ignoredId, expectedUpdatedAt: ignoredVersion, ...data } = value; void ignored; void ignoredId; void ignoredVersion;
-      const changed = await tx.useCaseTag.updateMany({ where: { id, updatedAt: current.updatedAt }, data });
+      const { kind: ignored, id: ignoredId, expectedUpdatedAt: ignoredVersion, categoryIds, ...data } = value; void ignored; void ignoredId; void ignoredVersion;
+      if (categoryIds && await tx.category.count({ where: { id: { in: categoryIds }, isActive: true } }) !== categoryIds.length) return { kind: 'invalid-categories' } as const;
+      const nextVersion = categoryIds ? new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)) : undefined;
+      const changed = await tx.useCaseTag.updateMany({ where: { id, updatedAt: current.updatedAt }, data: { ...data, ...(nextVersion ? { updatedAt: nextVersion } : {}) } });
       if (!changed.count) return { kind: 'conflict' } as const;
+      if (categoryIds) await tx.useCaseTag.update({ where: { id }, data: { updatedAt: nextVersion, categories: { set: categoryIds.map((categoryId) => ({ id: categoryId })) } } });
       return { kind: 'updated', item: await tx.useCaseTag.findUniqueOrThrow({ where: { id } }) } as const;
     }, { isolationLevel: 'Serializable' });
   } catch (error) {
