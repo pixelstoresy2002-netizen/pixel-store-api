@@ -61,3 +61,23 @@ Owner provided cloud name `eg8a5nuc` and authorized a controlled upload after co
 ## Cloudinary connector read-only check
 
 The Cloudinary connector successfully listed an existing `main-sample` asset with a delivery URL under cloud `eg8a5nuc`, independently confirming the connected cloud name. A public GET of that asset returned 200 with an image content type. This verifies the connector and public delivery only; it does not verify the application's local credentials, Vercel environment, write permission, or the Admin upload path. No upload or deletion was performed, and no image rights for catalog use are inferred from the sample. Local `.env` still lacked the required three values when last checked.
+
+## Controlled Cloudinary application transport test
+
+After local application variables were configured, one application-transport test uploaded a generated black 1×1 PNG (70 bytes) with no third-party content. Public ID `pixel-store/prelaunch/7fdb8226-f7df-472f-9736-0d6ff528bf0d`; asset ID `78fa1ef2449a6dd46aa613cee92097fc`; verified HTTPS delivery HTTP 200 at `https://res.cloudinary.com/eg8a5nuc/image/upload/v1798108820/pixel-store/prelaunch/7fdb8226-f7df-472f-9736-0d6ff528bf0d.png`. An ignored local receipt records it; retain the asset, do not attach or delete it. This was a cloud-only check through the actual application transport and a file receipt, not a protected API/ManagedMedia database test. No database write occurred; Vercel application credentials remain unverified.
+
+## Taxonomy association implementation
+
+Protected tag GET now returns category IDs; tag POST/PATCH can connect or completely replace active category IDs, with empty array clearing and omitted property preserving existing links. Serializable mutation preserves the existing version check. Isolated tests cover create, invalid/duplicate IDs, replace, clear, omit and stale versions; PostgreSQL concurrency remains unverified. No schema migration is required for the pre-existing many-to-many relation.
+
+## Local inquiry guard package (not deployed)
+
+Prepared `20261224010000_add_inquiry_attempt_guard`, additive and unapplied, following ManagedMedia. The real local service now takes a PostgreSQL row lock using a parameterized upsert keyed by HMAC of the normalized phone, then reads product/offer/settings/duplicate and persists snapshots in the same RepeatableRead transaction. A serialization conflict retries the entire transaction up to three times and otherwise fails closed. Duplicate identity is normalized phone + product + selected variant for 45 seconds. Ten format-valid attempts per normalized phone per fixed 15-minute window are allowed; later attempts return 429 with Retry-After 900. This does not limit clients that vary phone numbers. Cleanup is opportunistic, at most 20 guard rows expired for more than a day per attempt; it never removes inquiries and idle systems retain old guards until another attempt. Request body is capped at 8192 bytes. Unit tests mock PostgreSQL; real PostgreSQL correctness and concurrent requests are NOT verified. The local runtime requires this new table and a configured BETTER_AUTH_SECRET of at least 32 characters, and must not deploy before migration.
+
+Better Auth was updated locally in `c39c391` from 1.7.12 to 1.7.32 with matching internal packages; focused auth tests and TypeScript pass. npm audit now reports four high entries, not five. See DEPENDENCY_SECURITY.md; live auth acceptance remains unverified.
+
+## Current read-only migration preflight
+
+Verified provider branch and direct .env endpoint/database match. All six applied migration checksums match the local files; the unapplied local migrations in order are ManagedMedia then InquiryAttemptGuard. `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` initially reported a ProductAttribute index rename. PostgreSQL catalog confirmed that the historical long name was truncated and the existing index has exactly the expected columns. Added an explicit Prisma `map` for that existing 63-character name, with no database or historical-migration changes; repeat read-only diff then showed only the two planned tables and their indexes. Prisma diff does not cover all unsupported database objects/check constraints, and this does not test migration execution or rollback. The Dec 22 manual snapshot remains listed; no fresh recovery point was created or restore tested.
+
+Current checkpoint verification: 149/149 isolated tests, Prisma validate/generate, TypeScript, ESLint, focused OpenAPI/Postman checks, and production build with placeholder database configuration passed. Earlier counts above are historical.

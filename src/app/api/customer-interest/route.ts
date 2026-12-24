@@ -4,16 +4,31 @@ import { customerInterestFailure, submitCustomerInterest, type CustomerInterestI
 import { publicApiError, publicApiSuccess } from '@/lib/public-api-contract';
 
 export const dynamic = 'force-dynamic';
+const MAX_INQUIRY_BYTES = 8192;
 
 function json(body: unknown, requestId: string, status = 200) {
-  return Response.json(body, { status, headers: { 'x-request-id': requestId } });
+  return Response.json(body, { status, headers: { 'x-request-id': requestId, ...(status === 429 ? { 'retry-after': '900' } : {}) } });
 }
 
 export async function POST(request: Request) {
   const requestId = randomUUID();
   let input: CustomerInterestInput;
   try {
-    input = await request.json() as CustomerInterestInput;
+    const length = request.headers.get('content-length');
+    if (length && (!/^\d+$/u.test(length) || Number(length) > MAX_INQUIRY_BYTES)) return json(publicApiError(requestId, { code: 'REQUEST_TOO_LARGE', message: 'Request body is too large.' }), requestId, 413);
+    if (!request.body) throw new Error('Missing body');
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = []; let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > MAX_INQUIRY_BYTES) { await reader.cancel().catch(() => undefined); return json(publicApiError(requestId, { code: 'REQUEST_TOO_LARGE', message: 'Request body is too large.' }), requestId, 413); }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size); let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as CustomerInterestInput;
   } catch {
     return json(publicApiError(requestId, { code: 'INVALID_JSON', message: 'Request body must be valid JSON.' }), requestId, 400);
   }
@@ -29,6 +44,8 @@ export async function POST(request: Request) {
       ? 'Request fields are invalid.'
       : result.status === 'duplicate'
         ? 'A matching request was received recently.'
+        : result.status === 'rate-limited'
+          ? 'Too many requests; try again later.'
         : result.status === 'variant-required'
           ? 'Select a product variant.'
           : result.status === 'variant-invalid'

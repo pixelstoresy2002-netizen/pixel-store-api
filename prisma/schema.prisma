@@ -276,7 +276,7 @@ model ProductAttribute {
 
   @@unique([productId, attributeDefinitionId])
   @@index([productId, sortOrder])
-  @@index([attributeDefinitionId, attributeValueId, productId])
+  @@index([attributeDefinitionId, attributeValueId, productId], map: "ProductAttribute_attributeDefinitionId_attributeValueId_product")
 }
 
 /// Offer activity is derived from isEnabled, startsAt, endsAt, and server time.
@@ -394,6 +394,15 @@ model CustomerRequest {
   @@index([productId, createdAt])
   @@index([variantIdSnapshot, createdAt])
   @@index([createdAt])
+}
+
+/// Ephemeral, keyed inquiry-attempt guard; never stores a phone number.
+model InquiryAttemptGuard {
+  keyHash   String   @id @db.Char(64)
+  attempts  Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model AnalyticsEvent {

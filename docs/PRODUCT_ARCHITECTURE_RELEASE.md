@@ -60,3 +60,5 @@ Turning the switch off later blocks new publication mutations; it does not unpub
 ## Git, Vercel, and incident recovery
 
 Commit by concern: public reads/OpenAPI, variants/attributes, simplified entry, then inquiry snapshots/release docs. Never stage `.env`, generated Prisma output, `.next`, or dependencies. Use a preview deployment first. For an incident, remove the publication setting and roll back application deployment while retaining the forward-only schema. Any database correction needs a new reviewed migration; never reset or reseed production.
+
+A second local-only forward migration, `20261224010000_add_inquiry_attempt_guard`, must be applied and verified after ManagedMedia before deploying the inquiry guard. Real PostgreSQL concurrency tests are still pending.

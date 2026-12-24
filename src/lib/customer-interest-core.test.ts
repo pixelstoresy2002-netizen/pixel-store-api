@@ -10,7 +10,7 @@ const input = (variantIdInput?: string) => ({ productId, ...(variantIdInput ? { 
 const product = (variants: CustomerInterestProduct['variants'] = [{ id: variantId, value: '128 GB', priceUsdCents: 120_000, stockStatus: 'IN_STOCK', isActive: true }]): CustomerInterestProduct => ({ id: productId, sku: 'PXL-1', nameAr: 'منتج', nameEn: 'Product', priceUsdCents: 150_000, stockStatus: 'IN_STOCK', variantAxisName: 'Capacity', variants });
 
 function mockRunner(productValue: CustomerInterestProduct | null, created: unknown[], options: unknown[], productQueries: Parameters<CustomerInterestTransaction['product']['findFirst']>[0][] = [], offerQueries: unknown[] = [], offerValue: { priceUsdCents: number } | null = null): CustomerInterestRunner {
-  return { transaction: async (callback, transactionOptions) => { options.push(transactionOptions); return callback({ product: { findFirst: async (args) => { productQueries.push(args); return productValue; } }, siteSettings: { findFirst: async () => ({ usdToSypRate: 12_000 }) }, customerRequest: { findFirst: async () => null, create: async (args) => { created.push(args); return {}; } }, offer: { findFirst: async (args) => { offerQueries.push(args); return offerValue; } } }); } };
+  return { transaction: async (callback, transactionOptions) => { options.push(transactionOptions); return callback({ inquiryGuard: { claim: async () => 'allowed' }, product: { findFirst: async (args) => { productQueries.push(args); return productValue; } }, siteSettings: { findFirst: async () => ({ usdToSypRate: 12_000 }) }, customerRequest: { findFirst: async () => null, create: async (args) => { created.push(args); return {}; } }, offer: { findFirst: async (args) => { offerQueries.push(args); return offerValue; } } }); } };
 }
 
 test('variant inquiry rejects missing, foreign, and OUT_OF_STOCK selections without persistence', async () => {
@@ -153,4 +153,46 @@ test('untrusted price, label, and exchange-rate input fields are ignored at the 
     variantIdSnapshot: variantId, variantAxisNameSnapshot: 'Capacity', variantValueSnapshot: '128 GB',
     usdPriceCentsSnapshot: 120_000, usdRateSnapshot: 12_000, sypPriceSnapshot: 14_400_000n, status: 'NEW',
   } }]);
+});
+
+test('database guard can reject a normalized phone before product lookup or persistence', async () => {
+  const created: unknown[] = [], queries: Parameters<CustomerInterestTransaction['product']['findFirst']>[0][] = [];
+  const delegate = mockRunner(product(), created, [], queries);
+  const runner: CustomerInterestRunner = { transaction: (callback, options) => delegate.transaction((tx) => callback({ ...tx, inquiryGuard: { claim: async (phone) => { assert.equal(phone, '+963900000000'); return 'limited'; } } }), options) };
+  const result = await submitCustomerInterestCore({ ...input(variantId), customerPhone: '+963 (900) 000-000' }, runner);
+  assert.deepEqual(result, { status: 'rate-limited' });
+  assert.deepEqual(customerInterestFailure('rate-limited'), { httpStatus: 429, code: 'RATE_LIMITED' });
+  assert.equal(queries.length, 0); assert.equal(created.length, 0);
+});
+
+test('missing or invalid currency settings fail closed without an inquiry snapshot', async () => {
+  for (const settings of [null, { usdToSypRate: 0 }, { usdToSypRate: -1 }]) {
+    const created: unknown[] = []; const delegate = mockRunner(product(), created, []);
+    const runner: CustomerInterestRunner = { transaction: (callback, options) => delegate.transaction((tx) => callback({ ...tx, siteSettings: { findFirst: async () => settings } }), options) };
+    assert.equal((await submitCustomerInterestCore(input(variantId), runner)).status, 'error');
+    assert.equal(created.length, 0);
+  }
+});
+
+test('serialization conflicts retry the complete guarded transaction, then fail closed after three attempts', async () => {
+  let attempts = 0; const created: unknown[] = [];
+  const delegate = mockRunner(product(), created, []);
+  const runner: CustomerInterestRunner = { transaction: (callback, options) => { attempts++; if (attempts < 3) throw { code: 'P2034' }; return delegate.transaction(callback, options); } };
+  assert.equal((await submitCustomerInterestCore(input(variantId), runner)).status, 'success');
+  assert.equal(attempts, 3); assert.equal(created.length, 1);
+  attempts = 0;
+  const failing: CustomerInterestRunner = { transaction: async () => { attempts++; throw { code: 'P2010', meta: { code: '40001' } }; } };
+  assert.equal((await submitCustomerInterestCore(input(variantId), failing)).status, 'error');
+  assert.equal(attempts, 3);
+});
+
+test('duplicate lookup distinguishes selected variants while preserving product and normalized phone identity', async () => {
+  const created: unknown[] = []; let duplicateQuery: Parameters<CustomerInterestTransaction['customerRequest']['findFirst']>[0] | undefined;
+  const delegate = mockRunner(product(), created, []);
+  const runner: CustomerInterestRunner = { transaction: (callback, options) => delegate.transaction((tx) => callback({ ...tx, customerRequest: { ...tx.customerRequest, findFirst: async (args) => { duplicateQuery = args; return { id: productId }; } } }), options) };
+  assert.equal((await submitCustomerInterestCore(input(variantId), runner)).status, 'duplicate');
+  assert.equal(duplicateQuery?.where.variantIdSnapshot, variantId);
+  assert.equal(duplicateQuery?.where.productId, productId);
+  assert.equal(duplicateQuery?.where.customerPhone, '+963900000000');
+  assert.equal(created.length, 0);
 });

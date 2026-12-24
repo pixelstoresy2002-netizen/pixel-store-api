@@ -13,7 +13,7 @@ Read-only HTTP observation on 2026-12-24. This is a snapshot, not a claim that r
 
 ## Services and media
 
-Public service slugs: `cooling-solutions`, `hardware-maintenance`, `security-cameras`. `GET /api/services/cooling-solutions` returned 200. Its `/assets/services/cooling-1.svg` resolves to 200 `image/svg+xml` on `https://pixelstoreonline.com`, but returns 404 on the API origin. Relative service paths must be resolved against the Customer origin; no ownership or license conclusion follows from availability. No verified Cloudinary upload was performed.
+Public service slugs: `cooling-solutions`, `hardware-maintenance`, `security-cameras`. `GET /api/services/cooling-solutions` returned 200. Its `/assets/services/cooling-1.svg` resolves to 200 `image/svg+xml` on `https://pixelstoreonline.com`, but returns 404 on the API origin. Relative service paths must be resolved against the Customer origin; no ownership or license conclusion follows from availability. At that public-data observation no catalog Cloudinary image had been verified; a later test-only upload is documented in BACKEND_MVP_PROGRESS.md.
 
 ## Catalog identifiers and examples
 
@@ -40,3 +40,7 @@ The observed `data.settings` object was:
   "contact":{"phone":"+963 933 811 106","whatsapp":null,"email":null,"address":{"ar":"","en":""},"facebook":null,"instagram":null}
 }
 ```
+
+## Subsequent read-only verification
+
+Public HTTP checks returned 200 for health, docs, OpenAPI, Postman, catalog, `rog-strix-g16`, content and `cooling-solutions`; the published OpenAPI reported version 3.1.0 and 14 operations. `/api/version` and `/integration/customer` returned 404, and anonymous `GET /api/admin/attributes` returned 401 `ADMIN_AUTH_REQUIRED`. Catalog still returned total 24 with zero attribute filters; content returned zero offers, three services and rate 12500. Customer-origin OPTIONS for inquiry returned 204 with its exact allowed origin and Content-Type/Authorization headers. These checks do not identify the active deployment SHA or exercise an inquiry mutation.

@@ -76,6 +76,9 @@ test('inquiry success and variant errors match actual persistence result codes',
   assert.deepEqual(customerInterestFailure('variant-invalid'), { httpStatus: 400, code: 'INVALID_VARIANT_SELECTION' });
   assert.deepEqual(customerInterestFailure('variant-unavailable'), { httpStatus: 409, code: 'VARIANT_UNAVAILABLE' });
   assert.match(openapiDocument.paths['/api/customer-interest'].post.responses[400].description, /VARIANT_SELECTION_REQUIRED/);
+  assert.match(openapiDocument.paths['/api/customer-interest'].post.responses[413].description, /REQUEST_TOO_LARGE/);
+  assert.match(openapiDocument.paths['/api/customer-interest'].post.responses[429].description, /RATE_LIMITED/);
+  assert.equal(openapiDocument.paths['/api/customer-interest'].post.responses[429].headers['Retry-After'].schema.const, 900);
 });
 
 test('public content service and offer DTOs satisfy their response schemas', () => {

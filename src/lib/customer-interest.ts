@@ -1,12 +1,37 @@
 import 'server-only';
+import { createHmac } from 'node:crypto';
 
 import { submitCustomerInterestCore, type CustomerInterestInput, type CustomerInterestResult } from './customer-interest-core.ts';
 
 export { customerInterestFailure, customerInterestInputSchema, type CustomerInterestInput, type CustomerInterestResult } from './customer-interest-core.ts';
 
 export async function submitCustomerInterest(input: CustomerInterestInput): Promise<CustomerInterestResult> {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret || secret.trim().length < 32) return { status: 'error' };
   const { prisma } = await import('@/lib/prisma');
   return submitCustomerInterestCore(input, {
-    transaction: (callback, options) => prisma.$transaction((tx) => callback(tx), options),
+    transaction: (callback, options) => prisma.$transaction((tx) => callback({
+      product: tx.product, siteSettings: tx.siteSettings, customerRequest: tx.customerRequest, offer: tx.offer,
+      inquiryGuard: { claim: async (phone) => {
+        const key = createHmac('sha256', secret).update(`pixel-store:inquiry:v1:${phone}`).digest('hex');
+        // Row contention under RepeatableRead forces a serialization retry before stale snapshots can be used.
+        const rows = await tx.$queryRaw<Array<{ attempts: number }>>`
+          INSERT INTO "InquiryAttemptGuard" ("keyHash", "attempts", "expiresAt")
+          VALUES (${key}, 1, timezone('UTC', clock_timestamp()) + interval '15 minutes')
+          ON CONFLICT ("keyHash") DO UPDATE SET
+            "attempts" = CASE WHEN "InquiryAttemptGuard"."expiresAt" <= timezone('UTC', clock_timestamp()) THEN 1 ELSE LEAST("InquiryAttemptGuard"."attempts" + 1, 11) END,
+            "expiresAt" = CASE WHEN "InquiryAttemptGuard"."expiresAt" <= timezone('UTC', clock_timestamp()) THEN timezone('UTC', clock_timestamp()) + interval '15 minutes' ELSE "InquiryAttemptGuard"."expiresAt" END
+          RETURNING "attempts"`;
+        if (!rows[0]) throw new Error('Inquiry guard did not return a row.');
+        // Bounded opportunistic retention: expired guards older than one day only; never deletes inquiries.
+        await tx.$executeRaw`
+          DELETE FROM "InquiryAttemptGuard" WHERE "keyHash" IN (
+            SELECT "keyHash" FROM "InquiryAttemptGuard"
+            WHERE "expiresAt" < timezone('UTC', clock_timestamp()) - interval '1 day' AND "keyHash" <> ${key}
+            ORDER BY "expiresAt" LIMIT 20 FOR UPDATE SKIP LOCKED
+          )`;
+        return rows[0].attempts <= 10 ? 'allowed' : 'limited';
+      } },
+    }), options),
   });
 }

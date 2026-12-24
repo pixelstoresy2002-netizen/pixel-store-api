@@ -63,6 +63,7 @@ export function applyCors(request: Request, response: Response, environment: Env
   response.headers.set('Access-Control-Allow-Credentials', 'true');
   response.headers.set('Access-Control-Allow-Methods', allowedMethods);
   response.headers.set('Access-Control-Allow-Headers', allowedHeaders);
+  response.headers.set('Access-Control-Expose-Headers', 'X-Request-Id, Retry-After');
   response.headers.set('Access-Control-Max-Age', '600');
   return response;
 }
