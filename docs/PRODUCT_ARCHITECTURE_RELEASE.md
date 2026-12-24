@@ -28,7 +28,8 @@ The catalog first reads bounded lightweight family candidates (identity, sort
 fields, price/status, and variant price/status only), calculates representative
 family price/status, filters/sorts/counts/pages those candidates, then loads
 full category, image, specs, attribute, and variant-image relations only for
-the selected page. PostgreSQL performs visibility, taxonomy, search, use-case,
+the selected page. The local release executes both stages and filter metadata in
+a RepeatableRead transaction; real PostgreSQL concurrency testing is pending. PostgreSQL performs visibility, taxonomy, search, use-case,
 offer, and attribute relation filtering; family price/availability remains in
 application memory because Prisma cannot express the filtered aggregate with
 the required simple-product fallback. At more than 10,000 matching families the

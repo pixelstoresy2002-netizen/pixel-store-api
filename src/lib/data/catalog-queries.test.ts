@@ -67,7 +67,8 @@ const prismaMock = {
   },
   attributeDefinition: { findMany: async (args: unknown) => { calls.attributes.push(args); return []; } },
 };
-Reflect.set(globalThis, '__catalogQueryTestPrisma', prismaMock);
+const transactionOptions: unknown[] = [];
+Reflect.set(globalThis, '__catalogQueryTestPrisma', { ...prismaMock, $transaction: async (callback: (tx: typeof prismaMock) => Promise<unknown>, options: unknown) => { transactionOptions.push(options); return callback(prismaMock); } });
 
 const { getProducts } = await import('./catalog-queries.ts');
 const { mapProduct } = await import('./design-adapters.ts');
@@ -92,6 +93,7 @@ test('two stages keep heavy relations on selected IDs and restore sorted page or
   const result = await getProducts(input);
   assert.deepEqual({ total: result.total, page: result.page, limit: result.limit, totalPages: result.totalPages }, { total: 2, page: 1, limit: 2, totalPages: 1 });
   assert.deepEqual(returnedIds(result.items), ['b', 'c']);
+  assert.deepEqual(transactionOptions.at(-1), { isolationLevel: 'RepeatableRead' });
   assert.equal(calls.stageOne.length, 1);
   const first = calls.stageOne[0] as { select: Record<string, unknown>; include?: unknown; take: number; orderBy: unknown };
   assert.deepEqual(Object.keys(first.select).sort(), ['createdAt', 'id', 'isFeatured', 'nameAr', 'nameEn', 'priceUsdCents', 'sku', 'sortOrder', 'stockStatus', 'updatedAt', 'variantAxisName', 'variants']);

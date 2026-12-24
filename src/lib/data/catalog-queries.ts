@@ -79,9 +79,9 @@ function productWhere(
 export async function getProducts(input: ProductListQueryInput = {}) {
   const query = normalizeProductListQuery(input);
   const where = productWhere(query);
-  // PrismaPg uses one active client for this request; sequential reads avoid
-  // overlapping client queries while preserving the same public result shape.
-  const candidates = await prisma.product.findMany({
+  // All stages and filter metadata observe one consistent PostgreSQL snapshot.
+  return prisma.$transaction(async (tx) => {
+  const candidates = await tx.product.findMany({
     where,
     select: {
       id: true,
@@ -123,7 +123,7 @@ export async function getProducts(input: ProductListQueryInput = {}) {
   });
   const total = families.length;
   const pageIds = families.slice(query.skip, query.skip + query.limit).map(({ product }) => product.id);
-  const detailed = await prisma.product.findMany({
+  const detailed = await tx.product.findMany({
     where: { id: { in: pageIds } },
     include: productInclude,
   });
@@ -132,7 +132,7 @@ export async function getProducts(input: ProductListQueryInput = {}) {
     const product = byId.get(id);
     return product ? [product] : [];
   });
-  const attributeFilters = await prisma.attributeDefinition.findMany({
+  const attributeFilters = await tx.attributeDefinition.findMany({
     where: { productAttributes: { some: { product: where } } },
     select: {
       id: true,
@@ -150,6 +150,7 @@ export async function getProducts(input: ProductListQueryInput = {}) {
   });
 
   return { items, total, page: query.page, limit: query.limit, totalPages: Math.ceil(total / query.limit), attributeFilters };
+  }, { isolationLevel: 'RepeatableRead' });
 }
 
 export async function getProductDetailBySlug(slug: string) {

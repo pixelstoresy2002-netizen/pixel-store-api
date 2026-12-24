@@ -65,4 +65,4 @@ Taxonomy, media, offers, banners, services, and settings do not have Admin CRUD 
 
 `GET /api/content` accepts repeated `section` values: `catalog`, `homepage`, `offers`, `services`, `settings`; omitted sections return all. `GET /api/services/{slug}` reads an active service. Public reads, docs and unauthenticated session handling passed production smoke tests; frontend integration itself remains to be completed and tested.
 
-The catalog fails closed above 10,000 matching families. Concurrent changes between its two query stages can affect detail results and ordering consistency for that request. All six production migrations were applied and verified, but no isolated rehearsal or snapshot restore test was performed.
+The catalog fails closed above 10,000 matching families. In the local release, its two query stages and attribute filter metadata use one RepeatableRead snapshot; real PostgreSQL concurrency verification remains pending. All six production migrations were applied and verified, but no isolated rehearsal or snapshot restore test was performed.
