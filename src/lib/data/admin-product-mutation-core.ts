@@ -15,8 +15,8 @@ import { generateInternalSku } from '../product-sku.ts';
 import { isVariantPublicReleaseEnabled } from '../variant-public-release.ts';
 import { mapProductForAdmin, type AdminProductRecord } from './admin-product-contract.ts';
 
-type ProductCurrent = { id: string; updatedAt: Date; isActive: boolean; stockStatus: VariantStockStatus; variantAxisName: string | null };
-type ProductCurrentInput = { id: string; updatedAt: Date; isActive?: boolean; stockStatus?: VariantStockStatus; variantAxisName?: string | null };
+type ProductCurrent = { id: string; updatedAt: Date; isActive: boolean; stockStatus: VariantStockStatus; variantAxisName: string | null; categoryId?: string; brandId?: string };
+type ProductCurrentInput = { id: string; updatedAt: Date; isActive?: boolean; stockStatus?: VariantStockStatus; variantAxisName?: string | null; categoryId?: string; brandId?: string };
 type StoredVariant = { id: string; productId: string; value: string; normalizedValue: string; priceUsdCents: number; stockStatus: VariantStockStatus; imageId: string | null; sortOrder: number; isActive: boolean };
 type VariantInput = NonNullable<AdminProductUpdateInput['variantConfiguration']> extends { variants?: infer T } ? T extends Array<infer V> ? V : never : never;
 type AttributeInput = NonNullable<AdminProductUpdateInput['attributeConfiguration']>['items'][number];
@@ -27,21 +27,22 @@ export type AdminProductTransactionClient = {
   brand: { findUnique(args: unknown): Promise<{ id: string; isActive?: boolean } | null> };
   offer?: { count(args: unknown): Promise<number> };
   productImage?: { findUnique(args: unknown): Promise<{ id: string; productId: string } | null> };
+  useCaseTag?: { findMany(args: unknown): Promise<Array<{ id: string }>> };
   productVariant?: { findMany(args: unknown): Promise<StoredVariant[]>; create(args: unknown): Promise<StoredVariant>; update(args: unknown): Promise<StoredVariant> };
   attributeDefinition?: { findUnique(args: unknown): Promise<{ id: string; nameEn?: string | null } | null>; create(args: unknown): Promise<{ id: string }> };
   attributeValue?: { findUnique(args: unknown): Promise<{ id: string; attributeDefinitionId?: string } | null>; create(args: unknown): Promise<{ id: string }> };
   productAttribute?: { findMany(args: unknown): Promise<StoredAttribute[]>; create(args: unknown): Promise<StoredAttribute>; update(args: unknown): Promise<StoredAttribute>; deleteMany(args: unknown): Promise<{ count: number }> };
-  product: { create(args: unknown): Promise<AdminProductRecord>; findUnique(args: unknown): Promise<ProductCurrentInput | AdminProductRecord | null>; updateMany(args: unknown): Promise<{ count: number }> };
+  product: { create(args: unknown): Promise<AdminProductRecord>; findUnique(args: unknown): Promise<ProductCurrentInput | AdminProductRecord | null>; updateMany(args: unknown): Promise<{ count: number }>; update?(args: unknown): Promise<unknown> };
 };
 export type AdminProductTransactionRunner = { transaction<T>(callback: (tx: AdminProductTransactionClient) => Promise<T>): Promise<T> };
 export type ProductSkuGenerator = () => string;
 export type AdminProductCreateResult = { kind: 'created'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'conflict' };
-export type AdminProductUpdateResult = { kind: 'updated'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'not-found' } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'invalid-variant' } | { kind: 'invalid-image' } | { kind: 'invalid-attribute' } | { kind: 'variant-public-release-required' } | { kind: 'variant-offer-conflict' } | { kind: 'variant-disable-conflict' } | { kind: 'conflict' };
+export type AdminProductUpdateResult = { kind: 'updated'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'not-found' } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'invalid-tag' } | { kind: 'invalid-variant' } | { kind: 'invalid-image' } | { kind: 'invalid-attribute' } | { kind: 'variant-public-release-required' } | { kind: 'variant-offer-conflict' } | { kind: 'product-offer-price-conflict' } | { kind: 'variant-disable-conflict' } | { kind: 'conflict' };
 
-const productRecordInclude = { category: true, brand: true, images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 5 }, variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { image: { select: { id: true, url: true } } } }, attributes: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { attributeDefinition: true, attributeValue: true } } };
+const productRecordInclude = { category: true, brand: true, images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 5 }, variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { image: { select: { id: true, url: true } } } }, useCaseTags: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }, attributes: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { attributeDefinition: true, attributeValue: true } } };
 const unique = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 const serializationConflict = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2034';
-function currentProduct(value: ProductCurrentInput | AdminProductRecord | null): ProductCurrent | null { return value ? { id: value.id, updatedAt: value.updatedAt, isActive: value.isActive ?? false, stockStatus: value.stockStatus ?? 'IN_STOCK', variantAxisName: value.variantAxisName ?? null } : null; }
+function currentProduct(value: ProductCurrentInput | AdminProductRecord | null): ProductCurrent | null { return value ? { id: value.id, updatedAt: value.updatedAt, isActive: value.isActive ?? false, stockStatus: value.stockStatus ?? 'IN_STOCK', variantAxisName: value.variantAxisName ?? null, categoryId: 'categoryId' in value ? value.categoryId : undefined, brandId: 'brandId' in value ? value.brandId : undefined } : null; }
 async function productRecord(tx: AdminProductTransactionClient, id: string) { return await tx.product.findUnique({ where: { id }, include: productRecordInclude }) as AdminProductRecord | null; }
 
 function effectiveVariants(existing: StoredVariant[], inputs: VariantInput[]) {
@@ -198,6 +199,15 @@ export async function updateAdminProductMetadataCore(input: AdminProductUpdateIn
       if (current.updatedAt.toISOString() !== input.expectedUpdatedAt) return { kind: 'conflict' };
       if (input.categoryId) { const category = await tx.category.findUnique({ where: { id: input.categoryId } }); if (!category || !category.isActive) return { kind: 'invalid-category' }; }
       if (input.brandId) { const brand = await tx.brand.findUnique({ where: { id: input.brandId } }); if (!brand || !brand.isActive) return { kind: 'invalid-brand' }; }
+      if (input.useCaseTagIds) {
+        if (!tx.useCaseTag || !tx.product.update) throw new Error('Tag transaction support is unavailable.');
+        const tags = await tx.useCaseTag.findMany({ where: { id: { in: input.useCaseTagIds }, isActive: true }, select: { id: true } });
+        if (tags.length !== input.useCaseTagIds.length) return { kind: 'invalid-tag' };
+      }
+      if (input.priceUsdCents !== undefined) {
+        if (!tx.offer) throw new Error('Offer transaction support is unavailable.');
+        if (await tx.offer.count({ where: { productId: input.id, isEnabled: true, priceUsdCents: { gte: input.priceUsdCents } } })) return { kind: 'product-offer-price-conflict' };
+      }
       const configuration = input.variantConfiguration;
       const attributeConfiguration = input.attributeConfiguration;
       let variantWrites: Array<{ existing?: StoredVariant; next: StoredVariant }> = [];
@@ -220,14 +230,21 @@ export async function updateAdminProductMetadataCore(input: AdminProductUpdateIn
         variantWrites = prepared.updates;
       }
       if (input.isActive === true && (current.variantAxisName !== null || configuration?.enabled) && !isVariantPublicReleaseEnabled()) return { kind: 'variant-public-release-required' };
+      if (input.isActive === true) {
+        const categoryId = input.categoryId ?? current.categoryId;
+        const brandId = input.brandId ?? current.brandId;
+        if (!categoryId || !(await tx.category.findUnique({ where: { id: categoryId } }))?.isActive) return { kind: 'invalid-category' };
+        if (!brandId || !(await tx.brand.findUnique({ where: { id: brandId } }))?.isActive) return { kind: 'invalid-brand' };
+      }
       if (attributeConfiguration && (!tx.attributeDefinition || !tx.attributeValue || !tx.productAttribute)) throw new Error('Attribute transaction support is unavailable.');
       const preparedAttributes = attributeConfiguration ? await prepareAttributes(tx, input.id, attributeConfiguration.items, attributeConfiguration.createMissing !== false) : null;
       if (attributeConfiguration && !preparedAttributes) return { kind: 'invalid-attribute' };
-      const { id, expectedUpdatedAt, variantConfiguration, attributeConfiguration: ignoredAttributeConfiguration, ...metadata } = input;
+      const { id, expectedUpdatedAt, variantConfiguration, attributeConfiguration: ignoredAttributeConfiguration, useCaseTagIds, ...metadata } = input;
       void expectedUpdatedAt; void variantConfiguration; void ignoredAttributeConfiguration;
-      const updateData = { ...metadata, ...variantData, ...(configuration || attributeConfiguration ? { updatedAt: new Date() } : {}) };
+      const updateData = { ...metadata, ...variantData, ...(configuration || attributeConfiguration || useCaseTagIds ? { updatedAt: new Date() } : {}) };
       const update = await tx.product.updateMany({ where: { id, updatedAt: current.updatedAt }, data: updateData });
       if (!update.count) return { kind: 'conflict' };
+      if (useCaseTagIds) await tx.product.update!({ where: { id }, data: { useCaseTags: { set: useCaseTagIds.map((tagId) => ({ id: tagId })) } } });
       if (variantWrites.length > 0) await writeVariants(tx, id, variantWrites);
       if (preparedAttributes) await writeAttributes(tx, id, preparedAttributes);
       const product = await productRecord(tx, id);

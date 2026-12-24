@@ -51,6 +51,7 @@ export const adminProductSelect = {
       image: { select: { id: true, url: true } },
     },
   },
+  useCaseTags: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { id: true, slug: true, nameAr: true, nameEn: true } },
   attributes: {
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     select: {

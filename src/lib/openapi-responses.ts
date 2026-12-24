@@ -25,6 +25,7 @@ const adminProduct = obj({
   condition: ref('ProductCondition'), isActive: bool, stockStatus: ref('StockStatus'), priceUsdCents: num,
   variants: obj({ enabled: bool, axisName: nullableString, items: arr(adminVariant), representative: { anyOf: [representative, { type: 'null' }] } }),
   attributes: arr(obj({ id: str, definitionId: str, valueId: str, name: adminAttributeText, value: adminAttributeText, sortOrder: num, createdAt: dt, updatedAt: dt })),
+  useCaseTags: arr(obj({ id: str, slug: str, name: ref('BilingualText') })),
   merchandising: obj({ isBestSeller: bool, isNewArrival: bool, isFeatured: bool, sortOrder: num }),
   images: arr(obj({ id: str, url: str, alt: obj({ ar: nullableString, en: nullableString }), sortOrder: num })), createdAt: dt, updatedAt: dt,
 });

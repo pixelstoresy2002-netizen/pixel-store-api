@@ -147,6 +147,57 @@ test('product writes surface serializable transaction conflicts without retrying
   assert.deepEqual(await updateAdminProductMetadata({ id, expectedUpdatedAt: later.toISOString(), nameAr: 'أ' }, conflicting), { kind: 'conflict' });
 });
 
+test('price and merchandising edits reject enabled offers at or above the new price before writes', async () => {
+  let writes = 0;
+  const offerQueries: unknown[] = [];
+  const tx = {
+    category: { findUnique: async () => null }, brand: { findUnique: async () => null },
+    offer: { count: async (args: unknown) => { offerQueries.push(args); return 1; } },
+    product: { create: async () => record(), findUnique: async () => ({ id, updatedAt: later }), updateMany: async () => { writes++; return { count: 1 }; } },
+  };
+  const result = await updateAdminProductMetadata({ id, expectedUpdatedAt: later.toISOString(), priceUsdCents: 1000, isFeatured: true }, runner(tx));
+  assert.deepEqual(result, { kind: 'product-offer-price-conflict' });
+  assert.deepEqual(offerQueries[0], { where: { productId: id, isEnabled: true, priceUsdCents: { gte: 1000 } } });
+  assert.equal(writes, 0);
+  const allowedWrites: unknown[] = [];
+  let reads = 0;
+  const allowed = await updateAdminProductMetadata({ id, expectedUpdatedAt: later.toISOString(), priceUsdCents: 2000, isFeatured: true }, runner({
+    ...tx, offer: { count: async () => 0 }, product: { ...tx.product, findUnique: async () => reads++ === 0 ? { id, updatedAt: later } : record({ priceUsdCents: 2000, isFeatured: true }), updateMany: async (args) => { allowedWrites.push(args); return { count: 1 }; } },
+  }));
+  assert.equal(allowed.kind, 'updated');
+  assert.deepEqual((allowedWrites[0] as { data: unknown }).data, { priceUsdCents: 2000, isFeatured: true });
+});
+
+test('publishing a product rejects an inactive category or brand before writes', async () => {
+  const input = { id, expectedUpdatedAt: later.toISOString(), isActive: true };
+  const tx = (categoryActive: boolean, brandActive: boolean) => ({
+    category: { findUnique: async () => ({ id, isActive: categoryActive }) }, brand: { findUnique: async () => ({ id, isActive: brandActive }) },
+    product: { create: async () => record(), findUnique: async () => ({ id, updatedAt: later, categoryId: id, brandId: id, isActive: false }), updateMany: async () => { throw new Error('must not publish'); } },
+  });
+  assert.deepEqual(await updateAdminProductMetadata(input, runner(tx(false, true))), { kind: 'invalid-category' });
+  assert.deepEqual(await updateAdminProductMetadata(input, runner(tx(true, false))), { kind: 'invalid-brand' });
+});
+
+test('use-case tag replacement validates active IDs and preserves omission semantics', async () => {
+  const writes: unknown[] = [];
+  let reads = 0;
+  const tx = {
+    category: { findUnique: async () => null }, brand: { findUnique: async () => null },
+    useCaseTag: { findMany: async () => [] as Array<{ id: string }> },
+    product: { create: async () => record(), findUnique: async () => reads++ === 0 ? { id, updatedAt: later } : record({ useCaseTags: [] }), updateMany: async () => ({ count: 1 }), update: async (args: unknown) => { writes.push(args); } },
+  };
+  const bad = await updateAdminProductMetadata({ id, expectedUpdatedAt: later.toISOString(), useCaseTagIds: [id] }, runner(tx));
+  assert.deepEqual(bad, { kind: 'invalid-tag' }); assert.equal(writes.length, 0);
+  reads = 0;
+  const cleared = await updateAdminProductMetadata({ id, expectedUpdatedAt: later.toISOString(), useCaseTagIds: [] }, runner(tx));
+  assert.equal(cleared.kind, 'updated');
+  assert.deepEqual(writes[0], { where: { id }, data: { useCaseTags: { set: [] } } });
+  reads = 0;
+  const valid = await updateAdminProductMetadata({ id, expectedUpdatedAt: later.toISOString(), useCaseTagIds: [id] }, runner({ ...tx, useCaseTag: { findMany: async () => [{ id }] } }));
+  assert.equal(valid.kind, 'updated');
+  assert.deepEqual(writes[1], { where: { id }, data: { useCaseTags: { set: [{ id }] } } });
+});
+
 const draftInput = {
   slug: 'draft-family', nameAr: 'منتج', priceUsdCents: 1000, categoryId: id, brandId: id,
   variantConfiguration: { enabled: true, axisName: 'Capacity', variants: [

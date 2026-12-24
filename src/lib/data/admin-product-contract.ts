@@ -41,6 +41,7 @@ export interface AdminProductRecord {
     updatedAt: Date;
     image: { id: string; url: string } | null;
   }>;
+  useCaseTags?: Array<{ id: string; slug: string; nameAr: string; nameEn: string }>;
   attributes?: Array<{
     id: string;
     sortOrder: number;
@@ -94,6 +95,7 @@ export interface AdminProductDTO {
     createdAt: string;
     updatedAt: string;
   }>;
+  useCaseTags: Array<{ id: string; slug: string; name: { ar: string; en: string } }>;
   merchandising: { isBestSeller: boolean; isNewArrival: boolean; isFeatured: boolean; sortOrder: number };
   images: Array<{ id: string; url: string; alt: { ar: string | null; en: string | null }; sortOrder: number }>;
   createdAt: string;
@@ -150,6 +152,7 @@ export function mapProductForAdmin(record: AdminProductRecord): AdminProductDTO 
       createdAt: attribute.createdAt.toISOString(),
       updatedAt: attribute.updatedAt.toISOString(),
     })),
+    useCaseTags: (record.useCaseTags ?? []).map((tag) => ({ id: tag.id, slug: tag.slug, name: { ar: tag.nameAr, en: tag.nameEn } })),
     merchandising: {
       isBestSeller: record.isBestSeller,
       isNewArrival: record.isNewArrival,

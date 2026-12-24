@@ -21,14 +21,15 @@ test('product POST accepts Arabic-first input and normalizes optional SKU and En
   assert.equal(adminProductCreateSchema.safeParse({ ...parsed, categoryId: 'invalid' }).success, false);
 });
 
-test('product PATCH validates a non-empty partial metadata update without relation or price fields', () => {
+test('product PATCH validates a non-empty partial metadata update and USD-cent prices', () => {
   const parsed = adminProductUpdateSchema.parse({
     id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z', nameEn: 'Renamed',
   });
   assert.deepEqual(parsed, { id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z', nameEn: 'Renamed' });
   assert.equal(adminProductUpdateSchema.safeParse({ id: 'invalid', expectedUpdatedAt: 'invalid', nameEn: 'Name' }).success, false);
   assert.equal(adminProductUpdateSchema.safeParse({ id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z' }).success, false);
-  assert.equal(adminProductUpdateSchema.safeParse({ id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z', priceUsdCents: 1 }).success, false);
+  assert.equal(adminProductUpdateSchema.safeParse({ id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z', priceUsdCents: 1 }).success, true);
+  assert.equal(adminProductUpdateSchema.safeParse({ id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z', priceUsdCents: -1 }).success, false);
   assert.equal(adminProductUpdateSchema.safeParse({ id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z', categoryId: id, brandId: id }).success, true);
   assert.equal(adminProductUpdateSchema.safeParse({ id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z', condition: 'USED', stockStatus: 'OUT_OF_STOCK', isActive: false }).success, true);
   assert.equal(adminProductUpdateSchema.safeParse({ id, expectedUpdatedAt: '2026-11-29T10:00:00.000Z', condition: 'OLD' }).success, false);
