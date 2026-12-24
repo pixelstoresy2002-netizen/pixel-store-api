@@ -83,3 +83,5 @@ Verified provider branch and direct .env endpoint/database match. All six applie
 Current checkpoint verification: 149/149 isolated tests, Prisma validate/generate, TypeScript, ESLint, focused OpenAPI/Postman checks, and production build with placeholder database configuration passed. Earlier counts above are historical.
 
 Local Admin product list/mutation DTOs and PATCH now support typed laptop specs with partial changes, omission preservation and null removal; no migration is needed. Legacy extraSpecs and omitted attributes/variants remain unchanged. Focused mocked tests exercise the transaction; PostgreSQL acceptance remains pending.
+
+Current full test suite after laptop-spec changes: 150/150 passed; earlier test counts are historical. Local commits `03fb22f`, `c39c391`, `4891648`, and `872bff3` are not deployed. Next independent work: implement and verify the guarded idempotent provisioning apply path, then run real PostgreSQL concurrency checks only under the scoped release checkpoint.

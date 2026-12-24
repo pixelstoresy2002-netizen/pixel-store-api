@@ -15,3 +15,5 @@ Release dependency: unapplied ManagedMedia migration, validated production targe
 Local-only taxonomy addition: tag list includes `categoryIds`; tag POST/PATCH accepts complete `categoryIds` replacement, `[]` clears, omission preserves, inactive/unknown IDs fail with `INVALID_CATEGORIES`. Product tags remain independent.
 
 Local-only product PATCH can partially update `laptopSpecs` processor/memory/storage/display; omission preserves and null removes the product-owned specification. Existing legacy specifications are unchanged.
+
+This is a consolidated internal draft for owner review, not a message to send while the backend package remains unpublished. Cloud-only upload was verified for a generated test image, but ManagedMedia API and PostgreSQL record/attachment remain unverified. The local package requires migrations `20261224000000_add_managed_media` then `20261224010000_add_inquiry_attempt_guard`, reviewed recovery and owner-controlled deployment. Better Auth was updated locally; existing Admin login and session must be verified after release. Do not infer actual Vercel flag or deployment SHA from this draft.
