@@ -55,6 +55,12 @@ test('admin attribute reference and product association DTOs match documented sc
   assert.equal(item.attributes[0].valueId, references.items[0].valueId);
 });
 
+test('Admin service response schema includes actual ordered gallery and nullable structured data', () => {
+  const item = { id: 'service', slug: 'service', nameAr: 'خدمة', nameEn: 'Service', descriptionAr: 'وصف', descriptionEn: 'Description', shortDescriptionAr: null, shortDescriptionEn: null, highlights: null, workflowSteps: null, isActive: false, isFeatured: false, sortOrder: 0, createdAt: date.toISOString(), updatedAt: date.toISOString(), images: [{ id: 'image', url: 'https://example.test/image', altAr: null, altEn: null, sortOrder: 0 }] };
+  assert.ok(matches(schemas.AdminService, item));
+  assert.ok(matches(schemas.AdminServiceList, { items: [item], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } }));
+});
+
 test('historical request schemas retain null and stored variant snapshots and SYP strings', () => {
   const record = { id: 'r', customerName: 'Test', customerPhone: '0000000', note: null, adminNotes: null, productId: null, productNameArSnapshot: 'منتج', productNameEnSnapshot: 'Product', productSkuSnapshot: 'P', variantIdSnapshot: null, variantAxisNameSnapshot: null, variantValueSnapshot: null, usdPriceCentsSnapshot: 123, usdRateSnapshot: 12000, sypPriceSnapshot: 14760n, status: 'NEW' as const, createdAt: date, updatedAt: date };
   for (const input of [record, { ...record, variantIdSnapshot: 'v', variantAxisNameSnapshot: 'Size', variantValueSnapshot: 'Large' }]) {
