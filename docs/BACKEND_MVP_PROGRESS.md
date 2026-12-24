@@ -57,3 +57,7 @@ Neon lists the existing manual snapshot created 2026-12-22 11:38:24 UTC with rec
 ## Cloudinary owner setup checkpoint
 
 Owner provided cloud name `eg8a5nuc` and authorized a controlled upload after configuring the three Cloudinary environment variables. Local .env lacked all three at the initial check; no secret values were requested or printed. `scripts/cloudinary-connectivity.mjs` prepares a one-image provider test with an ignored receipt saved before network access. Four new tests cover missing or mismatched configuration, verified delivery, uncertain upload, and receipt-write failure; the full isolated suite passed 140/140. Mock tests do not establish real provider connectivity or prove the managed Admin/DB path. No real upload has been executed.
+
+## Cloudinary connector read-only check
+
+The Cloudinary connector successfully listed an existing `main-sample` asset with a delivery URL under cloud `eg8a5nuc`, independently confirming the connected cloud name. A public GET of that asset returned 200 with an image content type. This verifies the connector and public delivery only; it does not verify the application's local credentials, Vercel environment, write permission, or the Admin upload path. No upload or deletion was performed, and no image rights for catalog use are inferred from the sample. Local `.env` still lacked the required three values when last checked.
