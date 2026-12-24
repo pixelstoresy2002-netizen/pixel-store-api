@@ -7,7 +7,7 @@ import { createAdminProductCore, updateAdminProductMetadataCore, type AdminProdu
 export type { AdminProductCreateResult, AdminProductTransactionClient, AdminProductTransactionRunner, AdminProductUpdateResult } from './admin-product-mutation-core';
 
 const prismaRunner: AdminProductTransactionRunner = {
-  transaction: (callback) => prisma.$transaction((tx) => callback(tx as unknown as AdminProductTransactionClient)),
+  transaction: (callback) => prisma.$transaction((tx) => callback(tx as unknown as AdminProductTransactionClient), { isolationLevel: 'Serializable' }),
 };
 
 export async function createAdminProduct(input: AdminProductCreateInput, runner = prismaRunner): Promise<AdminProductCreateResult> {

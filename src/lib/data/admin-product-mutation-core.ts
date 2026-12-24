@@ -40,6 +40,7 @@ export type AdminProductUpdateResult = { kind: 'updated'; item: ReturnType<typeo
 
 const productRecordInclude = { category: true, brand: true, images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 5 }, variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { image: { select: { id: true, url: true } } } }, attributes: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { attributeDefinition: true, attributeValue: true } } };
 const unique = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+const serializationConflict = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2034';
 function currentProduct(value: ProductCurrentInput | AdminProductRecord | null): ProductCurrent | null { return value ? { id: value.id, updatedAt: value.updatedAt, isActive: value.isActive ?? false, stockStatus: value.stockStatus ?? 'IN_STOCK', variantAxisName: value.variantAxisName ?? null } : null; }
 async function productRecord(tx: AdminProductTransactionClient, id: string) { return await tx.product.findUnique({ where: { id }, include: productRecordInclude }) as AdminProductRecord | null; }
 
@@ -181,6 +182,7 @@ export async function createAdminProductCore(
         return { kind: 'created', item: mapProductForAdmin(product) };
       });
     } catch (error) {
+      if (serializationConflict(error)) return { kind: 'conflict' };
       if (!unique(error)) throw error;
       if (input.sku || attempt === attempts - 1) return { kind: 'conflict' };
     }
@@ -231,5 +233,5 @@ export async function updateAdminProductMetadataCore(input: AdminProductUpdateIn
       const product = await productRecord(tx, id);
       return product ? { kind: 'updated', item: mapProductForAdmin(product) } : { kind: 'not-found' };
     });
-  } catch (error) { if (unique(error)) return { kind: 'conflict' }; throw error; }
+  } catch (error) { if (unique(error) || serializationConflict(error)) return { kind: 'conflict' }; throw error; }
 }

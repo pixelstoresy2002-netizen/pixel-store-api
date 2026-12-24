@@ -141,6 +141,12 @@ test('PATCH treats a zero-row conditional update as conflict and propagates tran
   );
 });
 
+test('product writes surface serializable transaction conflicts without retrying blindly', async () => {
+  const conflicting: AdminProductTransactionRunner = { transaction: async () => { throw { code: 'P2034' }; } };
+  assert.deepEqual(await createAdminProduct({ sku: 'P', slug: 'p', nameAr: 'أ', priceUsdCents: 0, categoryId: id, brandId: id }, conflicting), { kind: 'conflict' });
+  assert.deepEqual(await updateAdminProductMetadata({ id, expectedUpdatedAt: later.toISOString(), nameAr: 'أ' }, conflicting), { kind: 'conflict' });
+});
+
 const draftInput = {
   slug: 'draft-family', nameAr: 'منتج', priceUsdCents: 1000, categoryId: id, brandId: id,
   variantConfiguration: { enabled: true, axisName: 'Capacity', variants: [

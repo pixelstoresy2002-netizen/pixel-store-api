@@ -27,6 +27,7 @@ const productInclude = {
 
 function productWhere(
   query: ReturnType<typeof normalizeProductListQuery>,
+  now: Date,
 ): Prisma.ProductWhereInput {
   const where: Prisma.ProductWhereInput = {
     isActive: true,
@@ -56,7 +57,7 @@ function productWhere(
   else if (query.conditions.length > 0) where.condition = { in: query.conditions };
   if (query.onlyOffers) {
     where.offers = {
-      some: { isEnabled: true, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+      some: { isEnabled: true, startsAt: { lte: now }, endsAt: { gt: now } },
     };
   }
   if (query.bestSeller !== undefined) where.isBestSeller = query.bestSeller;
@@ -78,7 +79,8 @@ function productWhere(
 
 export async function getProducts(input: ProductListQueryInput = {}) {
   const query = normalizeProductListQuery(input);
-  const where = productWhere(query);
+  const now = new Date();
+  const where = productWhere(query, now);
   // All stages and filter metadata observe one consistent PostgreSQL snapshot.
   return prisma.$transaction(async (tx) => {
   const candidates = await tx.product.findMany({
@@ -96,6 +98,7 @@ export async function getProducts(input: ProductListQueryInput = {}) {
       createdAt: true,
       updatedAt: true,
       variants: { select: { id: true, value: true, priceUsdCents: true, stockStatus: true, isActive: true, sortOrder: true } },
+      ...(query.onlyOffers ? { offers: { where: { isEnabled: true, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: { priceUsdCents: 'asc' as const }, take: 1, select: { priceUsdCents: true } } } : {}),
     },
     orderBy: { id: 'asc' },
     take: 10_001,
@@ -104,7 +107,8 @@ export async function getProducts(input: ProductListQueryInput = {}) {
   const families = candidates.map((product) => ({ product, family: resolvePublicVariantFamily(product.variantAxisName, product.variants.map((variant) => ({ ...variant, imageUrl: null }))) })).filter(({ product, family }) => {
     const price = family.enabled ? family.representative.priceUsdCents : product.priceUsdCents;
     const availability = family.enabled ? family.representative.stockStatus : product.stockStatus;
-    return (!query.availability || availability === query.availability) && (query.availabilities.length === 0 || query.availabilities.includes(availability)) && (query.minPriceUsdCents === undefined || (price !== null && price >= query.minPriceUsdCents)) && (query.maxPriceUsdCents === undefined || (price !== null && price <= query.maxPriceUsdCents));
+    const validOffer = !query.onlyOffers || (!family.enabled && product.offers?.some((offer) => offer.priceUsdCents < product.priceUsdCents));
+    return validOffer && (!query.availability || availability === query.availability) && (query.availabilities.length === 0 || query.availabilities.includes(availability)) && (query.minPriceUsdCents === undefined || (price !== null && price >= query.minPriceUsdCents)) && (query.maxPriceUsdCents === undefined || (price !== null && price <= query.maxPriceUsdCents));
   });
   families.sort((a, b) => {
     if (query.sort === 'featured') {
@@ -132,14 +136,15 @@ export async function getProducts(input: ProductListQueryInput = {}) {
     const product = byId.get(id);
     return product ? [product] : [];
   });
+  const filterProductWhere = query.onlyOffers ? { AND: [where, { id: { in: families.map(({ product }) => product.id) } }] } : where;
   const attributeFilters = await tx.attributeDefinition.findMany({
-    where: { productAttributes: { some: { product: where } } },
+    where: { productAttributes: { some: { product: filterProductWhere } } },
     select: {
       id: true,
       nameAr: true,
       nameEn: true,
       values: {
-        where: { productAttributes: { some: { product: where } } },
+        where: { productAttributes: { some: { product: filterProductWhere } } },
         select: { id: true, valueAr: true, valueEn: true },
         orderBy: [{ valueAr: 'asc' }, { id: 'asc' }],
         take: 100,

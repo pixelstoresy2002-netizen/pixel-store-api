@@ -27,6 +27,7 @@ type Candidate = {
   id: string; sku: string; nameAr: string; nameEn: string | null; priceUsdCents: number;
   stockStatus: StockStatus; variantAxisName: string | null; isFeatured: boolean; sortOrder: number;
   createdAt: Date; updatedAt: Date; variants: CandidateVariant[];
+  offers?: Array<{ priceUsdCents: number }>;
 };
 
 const day = (number: number) => new Date(`2026-12-${String(number).padStart(2, '0')}T00:00:00.000Z`);
@@ -81,6 +82,17 @@ function reset(items: Candidate[]) {
 }
 
 function returnedIds(items: ProductRecord[]) { return items.map((item) => item.id); }
+
+test('offer-only catalog excludes invalid discounts and variant product offers', async () => {
+  reset([
+    candidate('valid', { priceUsdCents: 1000, offers: [{ priceUsdCents: 900 }] }),
+    candidate('invalid', { priceUsdCents: 1000, offers: [{ priceUsdCents: 1000 }] }),
+    candidate('variant', { priceUsdCents: 1000, variantAxisName: 'Size', variants: [variant('v', 1000, 'IN_STOCK')], offers: [{ priceUsdCents: 900 }] }),
+  ]);
+  const result = await getProducts({ onlyOffers: true });
+  assert.equal(result.total, 1);
+  assert.deepEqual(returnedIds(result.items), ['valid']);
+});
 
 test('two stages keep heavy relations on selected IDs and restore sorted page order with accurate counts', async () => {
   reset([

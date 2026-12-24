@@ -58,7 +58,7 @@ export async function getPublicContent(sections: PublicContentSection[]) {
         isEnabled: true,
         startsAt: { lte: now },
         endsAt: { gt: now },
-        product: { isActive: true, category: { isActive: true }, brand: { isActive: true } },
+        product: { isActive: true, variantAxisName: null, category: { isActive: true }, brand: { isActive: true } },
       },
       select: {
         id: true, titleAr: true, titleEn: true, descriptionAr: true, descriptionEn: true,
@@ -67,7 +67,7 @@ export async function getPublicContent(sections: PublicContentSection[]) {
       },
       orderBy: [{ sortOrder: 'asc' }, { startsAt: 'asc' }, { id: 'asc' }],
       take: 100,
-    });
+    }).then((offers) => offers.filter((offer) => offer.priceUsdCents < offer.product.priceUsdCents));
   }
   if (include.has('services')) {
     result.services = await prisma.storeService.findMany({
