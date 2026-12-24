@@ -1,0 +1,22 @@
+# Backend MVP wrap-up status
+
+Snapshot 2026-12-24. **Partial implementation; not ready for production delivery.** Local tests do not prove PostgreSQL, Cloudinary, deployed configuration or frontend acceptance. No production database write, upload, migration, environment change or deployment occurred during this batch. See BACKEND_MVP_PROGRESS.md for resumable checkpoints and PRELAUNCH_PUBLIC_INVENTORY.md for actual observed public data.
+
+| Module / Linear | Existing and local evidence | Status, remaining action |
+|---|---|---|
+| Taxonomy LAP-69/66/54 | Protected taxonomy GET/POST/PATCH, reference checks and soft archive. | Local mocked tests; category/tag association editing and PostgreSQL race tests remain. |
+| Media LAP-24/56 | Protected media GET/POST, product/service galleries, category and banner attachment. | Migration `20261224000000_add_managed_media` unapplied. Provider connection and real upload need verified target/access. No physical deletion API. |
+| Products LAP-68/90–93 | Existing variants/attributes, local tag and price mutation, galleries. | Owner approved variant publication; actual flag/deployment unknown. Frontend integration and real DB tests pending. |
+| Offers LAP-70 | Local protected GET/POST/PATCH, validity/overlap checks. | PostgreSQL concurrency and actual deployed behavior pending; public limit can underfill after invalid entries filtered. |
+| Banners/services LAP-71/72 | Local protected CRUD via GET/POST/PATCH, archive, managed media; service gallery. | Actual provider and DB tests pending; banner destinations limited to fixed supported paths. |
+| Settings/analytics LAP-73/75 | Local protected GET/PATCH settings and GET aggregate analytics. | DB integration and owner confirmation of live contact/rate pending. |
+| Inquiries LAP-22/50 | Existing snapshots and Admin GET/PATCH; 45-second duplicate lookup. | No proven distributed duplicate prevention or rate limiter. Controlled inquiry plan prepared but not run. |
+| Catalog/security LAP-100/76/101 | RepeatableRead snapshot local; 10,000 fail-closed cap. Audit identified 5 high entries. | Real concurrency untested; dependency advisory remediation unresolved. |
+| Data LAP-102/59/39 | Six PDF sources, public inventory, planned manifest and dry-run-only validation. | No production population, provisioning apply tool or verified Cloudinary images; requires target/backup and approved assets. |
+| Docs/release LAP-98/99/82 | Local OpenAPI 3.1, 33 operations/Postman, static `/integration/customer`, `/api/version`. | Locally tested only; active custom-domain SHA and flag unknown. Exact BE-01–16 questions unavailable. |
+
+Verification: Prisma validate/generate, typecheck, lint, 136 isolated tests, 33 OpenAPI/Postman parity and local build/HTTP smoke pass with placeholder DB configuration. No real PostgreSQL, authenticated production, controlled inquiry or provider upload test. Dependency audit flagged Better Auth phone-plugin advisory and transitive MySQL/Prisma Effect paths; remediation not applied.
+
+Release sequence: independently confirm target and recovery point and inspect migration history; verify real PostgreSQL semantics and apply the new forward migration only under the owner's approved safe release procedure; configure Cloudinary and the already-approved `PIXEL_STORE_VARIANT_PUBLICATION=enabled` through authorized Vercel access; review and push commits with owner-controlled release; verify active deployed SHA and contracts; populate only reviewed planned pre-launch content without overwrite; complete Admin and Customer acceptance and controlled inquiry plan. Old applied migrations must never be rewritten.
+
+Linear status: implementation and gaps should be posted to existing issue IDs, with no issue marked done solely for mocked results.

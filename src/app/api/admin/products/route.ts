@@ -85,6 +85,8 @@ export async function PATCH(request: Request) {
     if (result.kind === 'not-found') return json(publicApiError(requestId, { code: 'PRODUCT_NOT_FOUND', message: 'Product was not found.' }), requestId, 404);
     if (result.kind === 'invalid-category' || result.kind === 'invalid-brand') return json(publicApiError(requestId, { code: 'INVALID_REFERENCE', message: 'Category or brand was not found or is inactive.' }), requestId, 404);
     if (result.kind === 'invalid-tag') return json(publicApiError(requestId, { code: 'INVALID_TAG', message: 'One or more use-case tags were not found or are inactive.' }), requestId, 400);
+    if (result.kind === 'invalid-gallery') return json(publicApiError(requestId, { code: 'INVALID_GALLERY', message: 'Gallery image or managed media reference is invalid.' }), requestId, 400);
+    if (result.kind === 'gallery-variant-conflict') return json(publicApiError(requestId, { code: 'GALLERY_VARIANT_CONFLICT', message: 'An image referenced by a variant cannot be detached.' }), requestId, 409);
     if (result.kind === 'invalid-image') return json(publicApiError(requestId, { code: 'INVALID_VARIANT_IMAGE', message: 'Variant image was not found on this product.' }), requestId, 404);
     if (result.kind === 'invalid-variant') return json(publicApiError(requestId, { code: 'INVALID_VARIANT', message: 'Variant values or identifiers are invalid.' }), requestId, 400);
     if (result.kind === 'invalid-attribute') return json(publicApiError(requestId, { code: 'INVALID_ATTRIBUTE', message: 'Attribute association identifiers are invalid.' }), requestId, 400);

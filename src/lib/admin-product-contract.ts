@@ -140,6 +140,20 @@ export const adminProductAttributeConfigurationSchema = z.object({
   }
 });
 
+const galleryText = optionalText(500);
+const existingGalleryItemSchema = z.object({ id: z.uuid(), altAr: galleryText, altEn: galleryText }).strict();
+const newGalleryItemSchema = z.object({ mediaId: z.uuid(), altAr: galleryText, altEn: galleryText }).strict();
+export const adminProductGalleryConfigurationSchema = z.object({
+  items: z.array(z.union([existingGalleryItemSchema, newGalleryItemSchema])).max(5),
+}).strict().superRefine((configuration, context) => {
+  const ids = new Set<string>();
+  for (const [index, item] of configuration.items.entries()) {
+    const key = 'id' in item ? `image:${item.id}` : `media:${item.mediaId}`;
+    if (ids.has(key)) context.addIssue({ code: 'custom', message: 'Image references must be unique.', path: ['items', index] });
+    ids.add(key);
+  }
+});
+
 export type AdminProductAttributeConfigurationInput = z.infer<typeof adminProductAttributeConfigurationSchema>;
 
 export const adminProductUpdateSchema = z.object({
@@ -159,6 +173,7 @@ export const adminProductUpdateSchema = z.object({
   isNewArrival: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(10_000).optional(),
   useCaseTagIds: z.array(z.uuid()).max(20).refine((ids) => new Set(ids).size === ids.length, 'Tag IDs must be unique.').optional(),
+  galleryConfiguration: adminProductGalleryConfigurationSchema.optional(),
   isActive: z.boolean().optional(),
   categoryId: z.uuid().optional(),
   brandId: z.uuid().optional(),

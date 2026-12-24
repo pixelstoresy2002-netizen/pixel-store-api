@@ -21,7 +21,7 @@ test('CORS emits credentialed headers only for allowed origins and varies by ori
   assert.equal(allowed.headers.get('Access-Control-Allow-Origin'), 'https://store.example');
   assert.equal(allowed.headers.get('Access-Control-Allow-Credentials'), 'true');
   assert.equal(allowed.headers.get('Access-Control-Allow-Methods'), 'GET, POST, PATCH, OPTIONS');
-  assert.equal(allowed.headers.get('Access-Control-Allow-Headers'), 'Content-Type, Authorization');
+  assert.equal(allowed.headers.get('Access-Control-Allow-Headers'), 'Content-Type, Authorization, Idempotency-Key');
   assert.equal(allowed.headers.get('Vary'), 'Origin');
 
   const denied = applyCors(new Request('https://api.example/api/catalog', { headers: { Origin: 'https://evil.example' } }), new Response('{}'), environment);

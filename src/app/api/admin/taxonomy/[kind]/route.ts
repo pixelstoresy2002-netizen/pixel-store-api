@@ -63,6 +63,7 @@ async function mutate(request: Request, context: Context, update: boolean) {
     const result = await mutateTaxonomy(kind, body, update);
     if (result.kind === 'invalid') return fail(400, 'VALIDATION_ERROR', 'Taxonomy fields are invalid.');
     if (result.kind === 'invalid-parent') return fail(400, 'INVALID_CATEGORY_PARENT', 'Category parent is invalid, inactive or would form a cycle.');
+    if (result.kind === 'invalid-media') return fail(400, 'INVALID_MEDIA', 'Managed image was not found or is not ready.');
     if (result.kind === 'not-found') return fail(404, 'TAXONOMY_NOT_FOUND', 'Taxonomy record was not found.');
     if (result.kind === 'referenced') return fail(409, 'TAXONOMY_REFERENCED', 'Referenced taxonomy records cannot be archived.');
     if (result.kind === 'conflict') return fail(409, 'TAXONOMY_CONFLICT', 'Taxonomy record changed or conflicts with another record.');

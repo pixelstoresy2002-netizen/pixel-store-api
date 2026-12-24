@@ -16,11 +16,15 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 const id = '550e8400-e29b-41d4-a716-446655440000';
 const time = new Date('2026-12-24T10:00:00.000Z');
+const imageId = '550e8400-e29b-41d4-a716-446655440001', mediaId = '550e8400-e29b-41d4-a716-446655440002';
 const item = { id, slug: 'sample-service', nameAr: 'خدمة', nameEn: 'Service', descriptionAr: 'وصف', descriptionEn: 'Description', shortDescriptionAr: null, shortDescriptionEn: null, highlights: null, workflowSteps: null, isActive: false, isFeatured: false, sortOrder: 0, createdAt: time, updatedAt: time, images: [] };
 let authorization = 'APPROVED'; const writes: unknown[] = [];
 const service = { count: async () => 1, findMany: async () => [item], create: async (args: unknown) => { writes.push(args); return item; }, findUnique: async () => item, updateMany: async (args: unknown) => { writes.push(args); return { count: 1 }; } };
+const galleryOps: unknown[] = [];
+const serviceImage = { findMany: async () => [{ id: imageId, serviceId: id, sortOrder: 0 }], deleteMany: async (args: unknown) => { galleryOps.push(args); return { count: 0 }; }, update: async (args: unknown) => { galleryOps.push(args); }, create: async (args: unknown) => { galleryOps.push(args); } };
+const managedMedia = { findMany: async () => [{ id: mediaId, publicId: 'owned', url: 'https://example.test/owned' }] };
 Reflect.set(globalThis, '__serviceAccess', async () => ({ authorization }));
-Reflect.set(globalThis, '__servicePrisma', { storeService: service, $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ storeService: service }) });
+Reflect.set(globalThis, '__servicePrisma', { storeService: service, $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ storeService: service, serviceImage, managedMedia }) });
 const { GET, POST, PATCH } = await import('../../app/api/admin/services/route.ts');
 const body = { slug: 'sample-service', nameAr: 'خدمة', nameEn: 'Service', descriptionAr: 'وصف', descriptionEn: 'Description' };
 const req = (method: string, value: unknown) => new Request('https://example.test/api/admin/services', { method, headers: { origin: 'https://admin.example.test', 'content-type': 'application/json' }, body: JSON.stringify(value) });
@@ -45,4 +49,13 @@ test('service routes guard access, create inactive by default, and archive witho
   assert.deepEqual((writes[1] as { data: unknown }).data, { isActive: false });
   const response = await GET(new Request('https://example.test?page=1&limit=20')); assert.equal(response.status, 200);
   assert.equal((await response.json()).data.pagination.total, 1);
+});
+test('service gallery rejects foreign image IDs and preserves IDs while attaching managed media', async () => {
+  authorization = 'APPROVED'; galleryOps.length = 0;
+  const foreign = await PATCH(req('PATCH', { id, expectedUpdatedAt: time.toISOString(), galleryConfiguration: { items: [{ id: mediaId }] } }));
+  assert.equal(foreign.status, 400); assert.equal(galleryOps.length, 0);
+  const updated = await PATCH(req('PATCH', { id, expectedUpdatedAt: time.toISOString(), galleryConfiguration: { items: [{ id: imageId }, { mediaId }] } }));
+  assert.equal(updated.status, 200); assert.equal(galleryOps.length, 4);
+  assert.deepEqual((galleryOps[1] as { data: unknown }).data, { sortOrder: -1 });
+  assert.equal((galleryOps[3] as { data: { publicId: string } }).data.publicId, 'owned');
 });

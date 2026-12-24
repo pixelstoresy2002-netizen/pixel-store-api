@@ -1,10 +1,10 @@
-> Production release record: all six migrations were applied and verified on Pixel-Store production; 24 products and zero customer requests were counted afterward. An isolated rehearsal and snapshot restore test were not performed. Recheck each target before a future deployment. Variant publication remains disabled pending coordinated acceptance. See [backend release readiness](BACKEND_RELEASE_READINESS.md).
+> Production release record: all six migrations were applied and verified on Pixel-Store production; 24 products and zero customer requests were counted afterward. An isolated rehearsal and snapshot restore test were not performed. Recheck each target before a future deployment. The owner approved pre-launch variant publication on 2026-12-24; actual deployed flag state has not been independently verified. See [backend release readiness](BACKEND_RELEASE_READINESS.md).
 
 # Product architecture release runbook
 
 ## Owner approvals before any change
 
-Obtain approval for a maintenance window, confirmed non-production migration target, production backup/recovery ownership, API deployment, compatible Customer/Admin frontend releases, and later feature activation. Do not apply a database migration merely by deploying this repository.
+Confirm the maintenance window, exact target, backup/recovery ownership, API deployment and frontend compatibility. The owner approved variant activation; a separate nonproduction environment is not required. Do not apply a database migration merely by deploying this repository.
 
 ## Current schema verification and isolated migration rehearsal
 
@@ -44,16 +44,16 @@ fallback. Deploy the new API before allowing null-English product creation.
 
 ## Pending Admin API release
 
-The local Admin API release adds atomic hidden variant-product creation and paginated protected attribute references with ID-based association writes. These capabilities require deployment before frontend use. Existing text-based attribute requests retain missing-record creation by default; `createMissing:false` rejects missing text. A conflicting nonempty English definition label blocks creating a new value under an existing definition. No new migration is part of this release. Keep variant publication disabled and coordinate frontend compatibility before any later activation.
+The local Admin API release adds atomic hidden variant-product creation and paginated protected attribute references with ID-based association writes. These capabilities require deployment before frontend use. Existing text-based attribute requests retain missing-record creation by default; `createMissing:false` rejects missing text. A conflicting nonempty English definition label blocks creating a new value under an existing definition. The local release additionally requires the unapplied `20261224000000_add_managed_media` forward migration before media-enabled code is deployed. The owner approved pre-launch activation; retain the gate and verify frontend compatibility and actual deployment state.
 
 ## Production sequence
 
 1. Confirm backup/recovery ownership and production migration status.
 2. Check the exact target's migration history. Apply only migrations reported pending, using an authorized direct connection and the reviewed release procedure; never blindly rerun against an assumed target.
-3. Deploy the API without `PIXEL_STORE_VARIANT_PUBLICATION=enabled`.
+3. Deploy the API with the owner-approved publication setting only after reviewing target, backup and release compatibility.
 4. Perform read-only `/api/health`, `/openapi.json`, catalog, simple-detail, Admin-auth, and Admin-request smoke tests.
 5. Deploy Customer LAP-94/95 and Admin LAP-96/97 versions that understand additive fields.
-6. After coordinated manual checks, set `PIXEL_STORE_VARIANT_PUBLICATION=enabled` and redeploy the API.
+6. Verify `PIXEL_STORE_VARIANT_PUBLICATION=enabled` in the intended Vercel production configuration and verify public behavior. The owner has approved activation; access is currently unavailable.
 
 Turning the switch off later blocks new publication mutations; it does not unpublish already-public variant families. It is not a substitute for authorization, offer checks, valid variants, or compatible frontend releases.
 

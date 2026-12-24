@@ -10,6 +10,7 @@ export function createPostmanCollection() {
       const items = groups.get(group) ?? [];
       const resolvedPath = path.replace(/\{([^}]+)\}/g, '{{$1}}');
       const schemaRef = operation.requestBody?.content['application/json']?.schema.$ref;
+      const multipart = Boolean(operation.requestBody?.content['multipart/form-data']);
       const schemaName = schemaRef?.split('/').at(-1);
       const schemas: Record<string, unknown> = openapiDocument.components.schemas;
       const schema = schemaName ? schemas[schemaName] : undefined;
@@ -18,10 +19,10 @@ export function createPostmanCollection() {
         name: operation.summary,
         request: {
           method: method.toUpperCase(),
-          header: schemaRef ? [{ key: 'Content-Type', value: 'application/json' }] : [],
+          header: [...(schemaRef ? [{ key: 'Content-Type', value: 'application/json' }] : []), ...(operation.parameters ?? []).filter(parameter => parameter.in === 'header').map(parameter => ({ key: parameter.name, value: '', disabled: !parameter.required, description: parameter.description ?? '' }))],
           url: { raw: `{{baseUrl}}${resolvedPath}`, host: ['{{baseUrl}}'], path: resolvedPath.slice(1).split('/'), query: (operation.parameters ?? []).filter(parameter => parameter.in === 'query').map(parameter => ({ key: parameter.name, value: '', disabled: !parameter.required, description: parameter.description ?? '' })) },
           description: [operation.description, group === 'Admin' ? 'Requires an allowlisted Better Auth cookie session; browser mutations require an allowed Admin origin.' : undefined, schemaRef && !example ? 'Supply the required fields shown in OpenAPI before sending.' : undefined].filter(Boolean).join('\n'),
-          ...(schemaRef && example ? { body: { mode: 'raw', raw: JSON.stringify(example, null, 2), options: { raw: { language: 'json' } } } } : {}),
+          ...(schemaRef && example ? { body: { mode: 'raw', raw: JSON.stringify(example, null, 2), options: { raw: { language: 'json' } } } } : multipart ? { body: { mode: 'formdata', formdata: [{ key: 'file', type: 'file', src: [] }] } } : {}),
         },
         response: [],
       });

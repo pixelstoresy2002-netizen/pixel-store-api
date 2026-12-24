@@ -28,8 +28,10 @@ export async function mutateTaxonomy(kind: TaxonomyKind, body: unknown, update: 
       if (!('id' in value)) {
         if (value.kind === 'categories') {
           if (!await validParent(tx, value.parentId)) return { kind: 'invalid-parent' } as const;
-          const { kind: ignored, ...data } = value; void ignored;
-          return { kind: 'created', item: await tx.category.create({ data }) } as const;
+          const { kind: ignored, mediaId, ...data } = value; void ignored;
+          const media = mediaId ? await tx.managedMedia.findUnique({ where: { id: mediaId } }) : null;
+          if (mediaId && (!media || media.status !== 'READY' || !media.url)) return { kind: 'invalid-media' } as const;
+          return { kind: 'created', item: await tx.category.create({ data: { ...data, ...(media ? { imageUrl: media.url, imagePublicId: media.publicId } : {}) } }) } as const;
         }
         if (value.kind === 'brands') {
           const { kind: ignored, ...data } = value; void ignored;
@@ -45,8 +47,11 @@ export async function mutateTaxonomy(kind: TaxonomyKind, body: unknown, update: 
         if (current.updatedAt.toISOString() !== expectedUpdatedAt) return { kind: 'conflict' } as const;
         if (value.isActive === false && (current._count.products || current._count.children || current._count.useCaseTags)) return { kind: 'referenced' } as const;
         if ((value.parentId !== undefined || value.isActive === true) && !await validParent(tx, value.parentId === undefined ? current.parentId : value.parentId, id)) return { kind: 'invalid-parent' } as const;
-        const { kind: ignored, id: ignoredId, expectedUpdatedAt: ignoredVersion, ...data } = value; void ignored; void ignoredId; void ignoredVersion;
-        const changed = await tx.category.updateMany({ where: { id, updatedAt: current.updatedAt }, data });
+        const { kind: ignored, id: ignoredId, expectedUpdatedAt: ignoredVersion, mediaId, ...data } = value; void ignored; void ignoredId; void ignoredVersion;
+        const media = mediaId ? await tx.managedMedia.findUnique({ where: { id: mediaId } }) : null;
+        if (mediaId && (!media || media.status !== 'READY' || !media.url)) return { kind: 'invalid-media' } as const;
+        const mediaData = mediaId === undefined ? {} : mediaId === null ? { imageUrl: null, imagePublicId: null } : { imageUrl: media!.url, imagePublicId: media!.publicId };
+        const changed = await tx.category.updateMany({ where: { id, updatedAt: current.updatedAt }, data: { ...data, ...mediaData } });
         if (!changed.count) return { kind: 'conflict' } as const;
         return { kind: 'updated', item: await tx.category.findUniqueOrThrow({ where: { id } }) } as const;
       }

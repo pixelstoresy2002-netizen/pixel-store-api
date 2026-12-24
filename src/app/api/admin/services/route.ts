@@ -38,17 +38,36 @@ async function handle(request: Request, method: 'GET' | 'POST' | 'PATCH') {
     }
     const parsed = adminServiceUpdateSchema.safeParse(body);
     if (!parsed.success) return fail(400, 'VALIDATION_ERROR', 'Service fields are invalid.');
-    const { id, expectedUpdatedAt, ...data } = parsed.data;
+    const { id, expectedUpdatedAt, galleryConfiguration, ...data } = parsed.data;
     const result = await prisma.$transaction(async (tx) => {
       const current = await tx.storeService.findUnique({ where: { id }, select: { updatedAt: true } });
       if (!current) return { kind: 'not-found' } as const;
       if (current.updatedAt.toISOString() !== expectedUpdatedAt) return { kind: 'conflict' } as const;
-      const update = await tx.storeService.updateMany({ where: { id, updatedAt: current.updatedAt }, data });
+      const existing = galleryConfiguration ? await tx.serviceImage.findMany({ where: { serviceId: id } }) : [];
+      if (existing.length > 5 || existing.some((image) => image.sortOrder < 0)) return { kind: 'invalid-gallery' } as const;
+      const kept = galleryConfiguration?.items.flatMap((item) => 'id' in item ? [item.id] : []) ?? [];
+      if (kept.some((imageId) => !existing.some((image) => image.id === imageId))) return { kind: 'invalid-gallery' } as const;
+      const mediaIds = galleryConfiguration?.items.flatMap((item) => 'mediaId' in item ? [item.mediaId] : []) ?? [];
+      const media = galleryConfiguration ? await tx.managedMedia.findMany({ where: { id: { in: mediaIds }, status: 'READY' }, select: { id: true, publicId: true, url: true } }) : [];
+      if (media.length !== mediaIds.length || media.some((asset) => !asset.url)) return { kind: 'invalid-gallery' } as const;
+      const update = await tx.storeService.updateMany({ where: { id, updatedAt: current.updatedAt }, data: { ...data, ...(galleryConfiguration ? { updatedAt: new Date() } : {}) } });
       if (!update.count) return { kind: 'conflict' } as const;
+      if (galleryConfiguration) {
+        await tx.serviceImage.deleteMany({ where: { serviceId: id, ...(kept.length ? { id: { notIn: kept } } : {}) } });
+        for (const [index, imageId] of kept.entries()) await tx.serviceImage.update({ where: { id: imageId }, data: { sortOrder: -(index + 1) } });
+        for (const [index, image] of galleryConfiguration.items.entries()) {
+          if ('id' in image) await tx.serviceImage.update({ where: { id: image.id }, data: { sortOrder: index, ...(image.altAr !== undefined ? { altAr: image.altAr } : {}), ...(image.altEn !== undefined ? { altEn: image.altEn } : {}) } });
+          else {
+            const asset = media.find((entry) => entry.id === image.mediaId)!;
+            await tx.serviceImage.create({ data: { serviceId: id, publicId: asset.publicId, url: asset.url!, altAr: image.altAr ?? null, altEn: image.altEn ?? null, sortOrder: index } });
+          }
+        }
+      }
       const item = await tx.storeService.findUnique({ where: { id }, select });
       return item ? { kind: 'updated', item } as const : { kind: 'not-found' } as const;
     });
     if (result.kind === 'not-found') return fail(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
+    if (result.kind === 'invalid-gallery') return fail(400, 'INVALID_GALLERY', 'Gallery image or managed media reference is invalid.');
     if (result.kind === 'conflict') return fail(409, 'SERVICE_CONFLICT', 'Service changed; refresh before retrying.');
     return json(publicApiSuccess(requestId, { item: result.item }));
   } catch (error) {

@@ -16,6 +16,7 @@ const id = '550e8400-e29b-41d4-a716-446655440000', parent = '550e8400-e29b-41d4-
 const updatedAt = new Date('2026-12-24T10:00:00.000Z');
 let parents = new Map<string, { parentId: string | null; isActive: boolean }>(); let references = { children: 0, products: 0 }; const writes: unknown[] = [];
 let otherReferences = { products: 0, categories: 0 };
+let assetReady = true;
 const category = {
   findUnique: async (args: unknown) => { const q = args as { where: { id: string }; select: { _count?: unknown } }; return q.select._count ? { id, updatedAt, parentId: null, isActive: true, _count: references } : parents.get(q.where.id) ?? null; },
   create: async (args: unknown) => { writes.push(args); return { id }; },
@@ -23,7 +24,8 @@ const category = {
   findUniqueOrThrow: async () => ({ id }),
 };
 const brand = { findUnique: async () => ({ updatedAt, _count: otherReferences }), updateMany: async (args: unknown) => { writes.push(args); return { count: 1 }; }, findUniqueOrThrow: async () => ({ id }), create: async (args: unknown) => { writes.push(args); return { id }; } };
-Reflect.set(globalThis, '__taxonomyMutationPrisma', { $transaction: async (fn: (tx: unknown) => Promise<unknown>, options: unknown) => { assert.deepEqual(options, { isolationLevel: 'Serializable' }); return fn({ category, brand, useCaseTag: brand }); } });
+const managedMedia = { findUnique: async () => assetReady ? { id: parent, status: 'READY', url: 'https://example.test/owned', publicId: 'owned' } : null };
+Reflect.set(globalThis, '__taxonomyMutationPrisma', { $transaction: async (fn: (tx: unknown) => Promise<unknown>, options: unknown) => { assert.deepEqual(options, { isolationLevel: 'Serializable' }); return fn({ category, brand, useCaseTag: brand, managedMedia }); } });
 const { mutateTaxonomy } = await import('./admin-taxonomy-mutations.ts');
 const base = { id, expectedUpdatedAt: updatedAt.toISOString() };
 
@@ -53,4 +55,13 @@ test('brands and tags cannot be archived while linked and normalize new brand na
   assert.equal(writes.length, 0);
   assert.equal((await mutateTaxonomy('brands', { slug: 'demo', name: '  Demo   Brand ' }, false)).kind, 'created');
   assert.equal((writes[0] as { data: { normalizedName: string } }).data.normalizedName, 'demo brand');
+});
+test('category image updates accept only READY managed assets and can detach without remote deletion', async () => {
+  references = { children: 0, products: 0 }; writes.length = 0; assetReady = false;
+  assert.equal((await mutateTaxonomy('categories', { ...base, mediaId: parent }, true)).kind, 'invalid-media');
+  assert.equal(writes.length, 0); assetReady = true;
+  assert.equal((await mutateTaxonomy('categories', { ...base, mediaId: parent }, true)).kind, 'updated');
+  assert.deepEqual((writes[0] as { data: unknown }).data, { imageUrl: 'https://example.test/owned', imagePublicId: 'owned' });
+  assert.equal((await mutateTaxonomy('categories', { ...base, mediaId: null }, true)).kind, 'updated');
+  assert.deepEqual((writes[1] as { data: unknown }).data, { imageUrl: null, imagePublicId: null });
 });

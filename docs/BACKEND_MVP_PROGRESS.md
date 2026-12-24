@@ -4,15 +4,15 @@ Initial checkpoint: `ad5bc877a50bc7679b1c58314b9cdfb3c7181233` on clean `main`, 
 
 | Workstream | Initial evidence | Current state / next step |
 | --- | --- | --- |
-| A taxonomy LAP-69/66/54 | Prisma models exist; no Admin taxonomy routes | Local protected paginated GET /api/admin/taxonomy/{kind} covers categories, brands and use-case-tags; reads include inactive and stable ordering. Create/update/archive remain unimplemented. |
-| B media LAP-24/56 | Existing image tables; no managed upload route; Cloudinary env keys absent | Not implemented; external upload authorization and namespace needed |
-| C products LAP-68/90–93 | Protected products and attributes routes exist | Partial; lifecycle, tag and image support remain |
-| D offers LAP-70 | Offer model/public reads exist | Admin mutation/list absent |
-| E banners LAP-71 | HomepageBanner model/public reads exist | Admin mutation/list absent |
-| F services LAP-72 | StoreService model/public reads exist | Local protected GET/POST/PATCH added with optimistic concurrency, archive and structured content. Gallery mutation/media remains blocked; real DB tests pending. |
+| A taxonomy LAP-69/66/54 | Prisma models exist; no Admin taxonomy routes | Local protected paginated GET /api/admin/taxonomy/{kind} covers categories, brands and use-case-tags; reads include inactive and stable ordering. Local POST/PATCH add guarded create/update and reference-protected soft archive; tag-category association editing and real concurrent PostgreSQL tests remain. |
+| B media LAP-24/56 | Existing image tables; no managed upload route; Cloudinary env keys absent | Local managed upload, ownership ledger and product/service/category/banner attachments implemented with mocked transport. `20261224000000_add_managed_media` is unapplied; provider access, actual upload and PostgreSQL testing remain. |
+| C products LAP-68/90–93 | Protected products and attributes routes exist | Local PATCH adds price, merchandising and full active-tag association replacement, with enabled-offer conflict validation. Existing isActive:false archives. Existing specifications preserved; product galleries added locally with managed ownership and variant-reference protection. Typed laptop-specific lifecycle coverage remains incomplete. |
+| D offers LAP-70 | Offer model/public reads exist | Local GET/POST/PATCH use Serializable overlap checks and disable instead of delete; product writes now Serializable. Public offer validity filtering added. Mocked tests pass; actual PostgreSQL race testing pending. |
+| E banners LAP-71 | HomepageBanner model/public reads exist | Local protected GET/POST/PATCH with managed image IDs, safe static destinations and total 5/2 limits; real DB/provider tests pending. |
+| F services LAP-72 | StoreService model/public reads exist | Local protected GET/POST/PATCH added with optimistic concurrency, archive and structured content. Local product/service gallery replacement added; real DB and provider tests pending. |
 | G settings LAP-73 | SiteSettings/public read and inquiry snapshots exist | Local protected singleton GET/PATCH added with validation and optimistic concurrency. Three isolated tests pass; real PostgreSQL integration pending. |
 | H analytics LAP-75/58 | Events/records exist | Local GET /api/admin/analytics now returns real status, product, time-window offer and service counts from one snapshot; two focused tests pass. No revenue metrics. |
-| I inquiries LAP-22/50/55 | Customer POST and Admin GET/PATCH exist | Review abuse limits, transitions, retention |
+| I inquiries LAP-22/50/55 | Customer POST and Admin GET/PATCH exist | Existing lookup enforces a 45-second duplicate window but RepeatableRead alone does not prove concurrent duplicate safety; no distributed general rate limiter was established. Controlled inquiry plan is not executed. |
 | J security/catalog/release LAP-23/76/89/99/100/101 | Guards and two-stage catalog exist; catalog reads lack shared snapshot | Catalog stages and filter metadata now share a RepeatableRead transaction; 6 mocked tests pass. PostgreSQL integration still pending. Static `/api/version` now exposes only a full provider build SHA or null; production deployment and provider corroboration pending. No provider production deployment identity confirmed; audit found five high-severity dependency entries (Better Auth phone plugin, mysql2 and Effect/Prisma chains); compatibility and owner-reviewed remediation pending. Other security work pending |
 | K data LAP-102/59/39 | Three named product catalog PDFs found in Downloads; no content approvals established | Six source PDFs found and page counts extracted; Redragon page visually inspected. Demo manifest and dry-run-only validator added; coverage and apply tool incomplete. No database or media populated; see MVP_DATA_READINESS.md. |
 | Docs and release LAP-98/82/67/88 | OpenAPI/Postman and release docs exist | Update as contracts are implemented; finish verification/handoffs |
@@ -26,6 +26,20 @@ Safety: no production writes, migrations, seeds, deployment, Vercel changes, Clo
 - `84cb632`: protected singleton settings GET/PATCH; three focused tests.
 - `860e1f7`: static provider build identity endpoint, null if unavailable.
 - `7492a54`: protected taxonomy reads plus explicitly incomplete synthetic manifest and dry-run-only validator.
-- `a6626b3`: protected service GET/POST/PATCH including soft archive; gallery mutation remains unimplemented.
+- `a6626b3`: protected service GET/POST/PATCH including soft archive; service gallery replacement added subsequently.
 
 The initial `.env` contains `DATABASE_URL` and `DATABASE_URL_UNPOOLED`; neither value was printed or used to connect. Cloudinary key names were not present. No local database, media or production content was populated.
+
+## Owner-approved pre-launch change (2026-12-24)
+
+Owner approved pre-launch use of the current deployed environment and activation using `PIXEL_STORE_VARIANT_PUBLICATION=enabled`. Approval does not prove that the setting is active. No Vercel project link or CLI was found; production configuration and release identity remain unverified. Do not bypass the publication gate. Temporary clearly tracked pre-launch data is allowed; database target and backup must be verified before any writes, which have not occurred. No isolated environment is required by the owner, though the release risks and lack of PostgreSQL race testing remain. No owner desktop/browser access is permitted.
+
+ManagedMedia migration `20261224000000_add_managed_media` is newly prepared locally and unapplied. It creates only a new ownership table and indexes. No migration or production write has been executed.
+
+## Final local verification checkpoint
+
+- `prisma validate` and `prisma generate`: pass with process-scoped localhost placeholder URLs, no database access.
+- `npm run typecheck`, `npm run lint`: pass; `npm run test:backend`: 136/136 pass. OpenAPI 3.1: 33 operations, 33 Postman items, all local references resolve and operations match. `npm run build`: pass using placeholder URL. Local HTTP: health/version/docs/OpenAPI/Postman/customer handoff 200; unauthenticated media GET 401.
+- Cloudinary implementation uses Basic authentication as documented by the provider; actual provider integration is not verified. ManagedMedia migration and sha256 fingerprint are unapplied. PENDING uploads require manual reconciliation; optional idempotency key avoids duplicate provider calls. No remote deletion endpoint is provided.
+- `/integration/customer` and new API contracts are local and not yet publicly deployed. Current live `/api/version` is 404, hence active production SHA is not independently known.
+- Finish real database-backed inquiry concurrency/rate limiting, tag-category association editing, complete validated provisioning and real deployment/acceptance. Resolve BE-01–BE-16 once the actual numbered questions are available; the Linear summary does not contain their exact text.

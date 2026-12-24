@@ -20,13 +20,16 @@ type ProductCurrentInput = { id: string; updatedAt: Date; isActive?: boolean; st
 type StoredVariant = { id: string; productId: string; value: string; normalizedValue: string; priceUsdCents: number; stockStatus: VariantStockStatus; imageId: string | null; sortOrder: number; isActive: boolean };
 type VariantInput = NonNullable<AdminProductUpdateInput['variantConfiguration']> extends { variants?: infer T } ? T extends Array<infer V> ? V : never : never;
 type AttributeInput = NonNullable<AdminProductUpdateInput['attributeConfiguration']>['items'][number];
+type GalleryInput = NonNullable<AdminProductUpdateInput['galleryConfiguration']>['items'][number];
+type StoredImage = { id: string; productId: string; publicId: string; url: string; altAr: string | null; altEn: string | null; sortOrder: number };
 type StoredAttribute = { id: string; productId: string; attributeDefinitionId: string; attributeValueId: string; sortOrder: number };
 
 export type AdminProductTransactionClient = {
   category: { findUnique(args: unknown): Promise<{ id: string; isActive?: boolean } | null> };
   brand: { findUnique(args: unknown): Promise<{ id: string; isActive?: boolean } | null> };
   offer?: { count(args: unknown): Promise<number> };
-  productImage?: { findUnique(args: unknown): Promise<{ id: string; productId: string } | null> };
+  productImage?: { findUnique(args: unknown): Promise<{ id: string; productId: string } | null>; findMany?(args: unknown): Promise<StoredImage[]>; update?(args: unknown): Promise<unknown>; deleteMany?(args: unknown): Promise<{ count: number }>; create?(args: unknown): Promise<unknown> };
+  managedMedia?: { findMany(args: unknown): Promise<Array<{ id: string; publicId: string; url: string | null }>> };
   useCaseTag?: { findMany(args: unknown): Promise<Array<{ id: string }>> };
   productVariant?: { findMany(args: unknown): Promise<StoredVariant[]>; create(args: unknown): Promise<StoredVariant>; update(args: unknown): Promise<StoredVariant> };
   attributeDefinition?: { findUnique(args: unknown): Promise<{ id: string; nameEn?: string | null } | null>; create(args: unknown): Promise<{ id: string }> };
@@ -37,7 +40,7 @@ export type AdminProductTransactionClient = {
 export type AdminProductTransactionRunner = { transaction<T>(callback: (tx: AdminProductTransactionClient) => Promise<T>): Promise<T> };
 export type ProductSkuGenerator = () => string;
 export type AdminProductCreateResult = { kind: 'created'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'conflict' };
-export type AdminProductUpdateResult = { kind: 'updated'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'not-found' } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'invalid-tag' } | { kind: 'invalid-variant' } | { kind: 'invalid-image' } | { kind: 'invalid-attribute' } | { kind: 'variant-public-release-required' } | { kind: 'variant-offer-conflict' } | { kind: 'product-offer-price-conflict' } | { kind: 'variant-disable-conflict' } | { kind: 'conflict' };
+export type AdminProductUpdateResult = { kind: 'updated'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'not-found' } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'invalid-tag' } | { kind: 'invalid-gallery' } | { kind: 'gallery-variant-conflict' } | { kind: 'invalid-variant' } | { kind: 'invalid-image' } | { kind: 'invalid-attribute' } | { kind: 'variant-public-release-required' } | { kind: 'variant-offer-conflict' } | { kind: 'product-offer-price-conflict' } | { kind: 'variant-disable-conflict' } | { kind: 'conflict' };
 
 const productRecordInclude = { category: true, brand: true, images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 5 }, variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { image: { select: { id: true, url: true } } } }, useCaseTags: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }, attributes: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { attributeDefinition: true, attributeValue: true } } };
 const unique = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
@@ -79,6 +82,37 @@ async function writeVariants(tx: AdminProductTransactionClient, productId: strin
     const data = { value: next.value, normalizedValue: next.normalizedValue, priceUsdCents: next.priceUsdCents, stockStatus: next.stockStatus, imageId: next.imageId, sortOrder: next.sortOrder, isActive: next.isActive };
     if (existing) await tx.productVariant.update({ where: { id: existing.id }, data });
     else await tx.productVariant.create({ data: { productId, ...data } });
+  }
+}
+
+async function prepareGallery(tx: AdminProductTransactionClient, productId: string, items: GalleryInput[]) {
+  if (!tx.productImage?.findMany || !tx.productImage.update || !tx.productImage.deleteMany || !tx.productImage.create || !tx.managedMedia || !tx.productVariant) throw new Error('Gallery transaction support is unavailable.');
+  const existing = await tx.productImage.findMany({ where: { productId }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] });
+  if (existing.length > 5 || existing.some((image) => image.sortOrder < 0)) return { kind: 'invalid-gallery' } as const;
+  const byId = new Map(existing.map((image) => [image.id, image]));
+  const kept = new Set(items.flatMap((item) => 'id' in item ? [item.id] : []));
+  if ([...kept].some((id) => !byId.has(id))) return { kind: 'invalid-gallery' } as const;
+  const removedIds = existing.filter((image) => !kept.has(image.id)).map((image) => image.id);
+  const references = removedIds.length ? await tx.productVariant.findMany({ where: { imageId: { in: removedIds } } }) : [];
+  if (references.length > 0) return { kind: 'gallery-variant-conflict' } as const;
+  const mediaIds = items.flatMap((item) => 'mediaId' in item ? [item.mediaId] : []);
+  const media = await tx.managedMedia.findMany({ where: { id: { in: mediaIds }, status: 'READY' }, select: { id: true, publicId: true, url: true } });
+  if (media.length !== mediaIds.length || media.some((asset) => !asset.url)) return { kind: 'invalid-gallery' } as const;
+  return { kind: 'prepared', items, existing, media } as const;
+}
+
+async function writeGallery(tx: AdminProductTransactionClient, productId: string, prepared: Extract<Awaited<ReturnType<typeof prepareGallery>>, { kind: 'prepared' }>) {
+  const images = tx.productImage!;
+  const kept = prepared.items.flatMap((item) => 'id' in item ? [item.id] : []);
+  await images.deleteMany!({ where: { productId, ...(kept.length ? { id: { notIn: kept } } : {}) } });
+  for (const [index, id] of kept.entries()) await images.update!({ where: { id }, data: { sortOrder: -(index + 1) } });
+  for (const [index, item] of prepared.items.entries()) {
+    if ('id' in item) {
+      await images.update!({ where: { id: item.id }, data: { sortOrder: index, ...(item.altAr !== undefined ? { altAr: item.altAr } : {}), ...(item.altEn !== undefined ? { altEn: item.altEn } : {}) } });
+    } else {
+      const asset = prepared.media.find((entry) => entry.id === item.mediaId)!;
+      await images.create!({ data: { productId, publicId: asset.publicId, url: asset.url, altAr: item.altAr ?? null, altEn: item.altEn ?? null, sortOrder: index } });
+    }
   }
 }
 
@@ -236,15 +270,22 @@ export async function updateAdminProductMetadataCore(input: AdminProductUpdateIn
         if (!categoryId || !(await tx.category.findUnique({ where: { id: categoryId } }))?.isActive) return { kind: 'invalid-category' };
         if (!brandId || !(await tx.brand.findUnique({ where: { id: brandId } }))?.isActive) return { kind: 'invalid-brand' };
       }
+      const preparedGallery = input.galleryConfiguration ? await prepareGallery(tx, input.id, input.galleryConfiguration.items) : null;
+      if (preparedGallery && preparedGallery.kind !== 'prepared') return preparedGallery;
+      if (preparedGallery?.kind === 'prepared') {
+        const kept = new Set(preparedGallery.items.flatMap((item) => 'id' in item ? [item.id] : []));
+        if (variantWrites.some(({ next }) => next.imageId && !kept.has(next.imageId))) return { kind: 'gallery-variant-conflict' };
+      }
       if (attributeConfiguration && (!tx.attributeDefinition || !tx.attributeValue || !tx.productAttribute)) throw new Error('Attribute transaction support is unavailable.');
       const preparedAttributes = attributeConfiguration ? await prepareAttributes(tx, input.id, attributeConfiguration.items, attributeConfiguration.createMissing !== false) : null;
       if (attributeConfiguration && !preparedAttributes) return { kind: 'invalid-attribute' };
-      const { id, expectedUpdatedAt, variantConfiguration, attributeConfiguration: ignoredAttributeConfiguration, useCaseTagIds, ...metadata } = input;
+      const { id, expectedUpdatedAt, variantConfiguration, attributeConfiguration: ignoredAttributeConfiguration, useCaseTagIds, galleryConfiguration, ...metadata } = input;
       void expectedUpdatedAt; void variantConfiguration; void ignoredAttributeConfiguration;
-      const updateData = { ...metadata, ...variantData, ...(configuration || attributeConfiguration || useCaseTagIds ? { updatedAt: new Date() } : {}) };
+      const updateData = { ...metadata, ...variantData, ...(configuration || attributeConfiguration || useCaseTagIds || galleryConfiguration ? { updatedAt: new Date() } : {}) };
       const update = await tx.product.updateMany({ where: { id, updatedAt: current.updatedAt }, data: updateData });
       if (!update.count) return { kind: 'conflict' };
       if (useCaseTagIds) await tx.product.update!({ where: { id }, data: { useCaseTags: { set: useCaseTagIds.map((tagId) => ({ id: tagId })) } } });
+      if (preparedGallery?.kind === 'prepared') await writeGallery(tx, id, preparedGallery);
       if (variantWrites.length > 0) await writeVariants(tx, id, variantWrites);
       if (preparedAttributes) await writeAttributes(tx, id, preparedAttributes);
       const product = await productRecord(tx, id);

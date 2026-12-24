@@ -3,7 +3,7 @@ const slug = z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$
 const localized = z.string().trim().min(1).max(200);
 const common = { slug, sortOrder: z.number().int().min(0).max(10000).optional(), isActive: z.boolean().optional() };
 const schemas = {
-  categories: z.object({ ...common, nameAr: localized, nameEn: localized, parentId: z.uuid().nullable().optional() }).strict(),
+  categories: z.object({ ...common, nameAr: localized, nameEn: localized, parentId: z.uuid().nullable().optional(), mediaId: z.uuid().nullable().optional() }).strict(),
   brands: z.object({ ...common, name: localized }).strict(),
   'use-case-tags': z.object({ ...common, nameAr: localized, nameEn: localized }).strict(),
 };
