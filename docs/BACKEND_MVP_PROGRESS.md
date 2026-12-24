@@ -45,3 +45,11 @@ ManagedMedia migration `20261224000000_add_managed_media` is newly prepared loca
 - Finish real database-backed inquiry concurrency/rate limiting, tag-category association editing, complete validated provisioning and real deployment/acceptance. Resolve BE-01–BE-16 once the actual numbered questions are available; the Linear summary does not contain their exact text.
 
 - `0ba1330`: managed media, banner operations, galleries, customer handoff, manifest plan and release documents. Linear comments were posted to LAP-24/69/68/70/71/72/73/75/22/98/99/100/101/102/76/82; no statuses changed.
+
+## Neon read-only preflight after connector availability (2026-12-24)
+
+Neon metadata independently identifies project `billowing-salad-56258743` / Pixel-Store, default branch `br-fancy-glitter-bbmo607e` / main, endpoint `ep-ancient-wave-bbbzve00` on that branch and database `neondb`. Without disclosing URLs, both existing local database variables parse to that endpoint and database; DATABASE_URL is pooled and DATABASE_URL_UNPOOLED is direct.
+
+Read-only SQL reports 24 products and 0 customer requests; 20 categories, 11 brands, 4 use-case tags, 0 definitions/values, 0 variants, 0 offers, 0 banners and 3 services. All six historical migration records have finished, none rolled back, and their checksums match the local migration files. The only local migration not recorded is `20261224000000_add_managed_media`; its table is absent. This is not a complete Prisma schema drift check.
+
+Neon lists the existing manual snapshot created 2026-12-22 11:38:24 UTC with recovery point named 11:38:19 UTC. Its listing is not a restore test or proof that the age of this recovery point meets current release needs. No snapshot, migration, data write, restore or branch was created. The prelaunch manifest's accessories and redragon references match active records; the proposed demo brand and two proposed product slugs were absent at observation. Reverify all immediately before any application; the create-only application tool remains unimplemented.

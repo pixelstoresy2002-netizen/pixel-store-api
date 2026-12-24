@@ -21,3 +21,7 @@ No approved real content manifest, image ownership manifest, Cloudinary upload o
 ## Owner-approved pre-launch plan
 
 `data/prelaunch-planned-manifest.json` records a small proposed temporary dataset: one Redragon G712 model identified in the Redragon PDF with provisional price/availability, one explicitly fictional demo variant family with three availability states, a planned structured attribute and a not-yet-dated offer. Existing observed category/brand IDs are included only as references to reverify. No media, banners or customer histories are invented. It is a reviewable plan, **not applied**; the apply utility remains unimplemented. Offer dates, licensed assets, backup/target verification and an idempotent operation plan remain outstanding. The owner approved temporary pre-launch content and variant activation, but neither data population nor actual flag state is confirmed.
+
+## Read-only Neon confirmation (2026-12-24)
+
+Neon independently confirmed the exact target in the plan and its database. The current database has 24 products, 20 categories, 11 brands, 4 use-case tags, 3 services, and no structured attribute definitions/values, variants, offers, banners or customer requests. The planned `accessories` category and `redragon` brand IDs match active records; the proposed demo brand and product slugs are absent at observation. These facts expire; recheck in the apply transaction. A manual snapshot from 2026-12-22 remains listed, but restore has not been tested and its sufficiency for a later write must be established. No data was provisioned.
