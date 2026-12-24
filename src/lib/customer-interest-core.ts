@@ -33,6 +33,17 @@ export function customerInterestFailure(status: Exclude<CustomerInterestResult['
   return { httpStatus: 503, code: 'REQUEST_UNAVAILABLE' };
 }
 
+function isSerializationConflict(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  if (error.code === 'P2034') return true;
+  if (error.code !== 'P2010' || !('meta' in error) || !error.meta || typeof error.meta !== 'object') return false;
+  if ('code' in error.meta && error.meta.code === '40001') return true;
+  if (!('driverAdapterError' in error.meta) || !error.meta.driverAdapterError || typeof error.meta.driverAdapterError !== 'object') return false;
+  const adapter = error.meta.driverAdapterError;
+  if (!('cause' in adapter) || !adapter.cause || typeof adapter.cause !== 'object') return false;
+  return 'originalCode' in adapter.cause && adapter.cause.originalCode === '40001';
+}
+
 export async function submitCustomerInterestCore(input: CustomerInterestInput, runner: CustomerInterestRunner): Promise<CustomerInterestResult> {
   const parsed = customerInterestInputSchema.safeParse(input); if (!parsed.success) return { status: 'validation-error' };
   for (let attempt = 0; attempt < 3; attempt++) try { const result = await runner.transaction(async (tx) => {
@@ -58,8 +69,7 @@ export async function submitCustomerInterestCore(input: CustomerInterestInput, r
     await tx.customerRequest.create({ data: { customerName: parsed.data.customerName, customerPhone: parsed.data.customerPhone, note: parsed.data.note, productId: product.id, productNameArSnapshot: product.nameAr, productNameEnSnapshot: product.nameEn ?? product.nameAr, productSkuSnapshot: product.sku, variantIdSnapshot: selected?.id ?? null, variantAxisNameSnapshot: product.variantAxisName, variantValueSnapshot: selected?.value ?? null, usdPriceCentsSnapshot: price, usdRateSnapshot: settings.usdToSypRate, sypPriceSnapshot: convertUsdCentsToSyp(price, settings.usdToSypRate), status: 'NEW' } });
     return { kind: 'success' as const, priceUsdCents: price, ...(selected ? { variantId: selected.id } : {}) };
   }, { isolationLevel: 'RepeatableRead' }); return result.kind === 'success' ? { status: 'success', priceUsdCents: result.priceUsdCents, ...(result.variantId ? { variantId: result.variantId } : {}) } : { status: result.kind }; } catch (error) {
-    const retryable = typeof error === 'object' && error !== null && 'code' in error && (error.code === 'P2034' || (error.code === 'P2010' && 'meta' in error && typeof error.meta === 'object' && error.meta !== null && 'code' in error.meta && error.meta.code === '40001'));
-    if (!retryable || attempt === 2) return { status: 'error' };
+    if (!isSerializationConflict(error) || attempt === 2) return { status: 'error' };
   }
   return { status: 'error' };
 }

@@ -186,6 +186,16 @@ test('serialization conflicts retry the complete guarded transaction, then fail 
   assert.equal(attempts, 3);
 });
 
+test('Prisma PostgreSQL adapter serialization errors retry while unrelated raw-query failures do not', async () => {
+  let attempts = 0; const created: unknown[] = [], delegate = mockRunner(product(), created, []);
+  const retrying: CustomerInterestRunner = { transaction: (callback, options) => { attempts++; if (attempts === 1) throw { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '40001', kind: 'TransactionWriteConflict' } } } }; return delegate.transaction(callback, options); } };
+  assert.equal((await submitCustomerInterestCore(input(variantId), retrying)).status, 'success');
+  assert.equal(attempts, 2); assert.equal(created.length, 1);
+  attempts = 0;
+  const unrelated: CustomerInterestRunner = { transaction: async () => { attempts++; throw { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '23505' } } } }; } };
+  assert.equal((await submitCustomerInterestCore(input(variantId), unrelated)).status, 'error'); assert.equal(attempts, 1);
+});
+
 test('duplicate lookup distinguishes selected variants while preserving product and normalized phone identity', async () => {
   const created: unknown[] = []; let duplicateQuery: Parameters<CustomerInterestTransaction['customerRequest']['findFirst']>[0] | undefined;
   const delegate = mockRunner(product(), created, []);

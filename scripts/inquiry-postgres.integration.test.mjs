@@ -13,7 +13,24 @@ const parsed = new URL(connection);
 if (!['postgres:', 'postgresql:'].includes(parsed.protocol) || parsed.hostname !== '127.0.0.1' || parsed.pathname !== '/pixel_store_inquiry_test') throw new Error('Refusing nonlocal or incorrectly named database.');
 const clients = [0, 1].map(() => new PrismaClient({ adapter: new PrismaPg({ connectionString: connection }) }));
 let next = 0;
-globalThis.__guardPrisma = { $transaction: (callback, options) => clients[next++ % clients.length].$transaction(callback, options) };
+let contention;
+globalThis.__guardPrisma = { $transaction: async (callback, options) => {
+  try {
+    return await clients[next++ % clients.length].$transaction((tx) => callback(new Proxy(tx, { get(target, property, receiver) {
+      if (property !== '$queryRaw' || !contention) return Reflect.get(target, property, receiver);
+      return async (...args) => {
+        const isClaim = Array.isArray(args[0]) && args[0].join('').includes('INSERT INTO "InquiryAttemptGuard"');
+        if (!isClaim || !contention || contention.claims++ > 1) return target.$queryRaw(...args);
+        if (contention.claims === 1) { const result = await target.$queryRaw(...args); contention.firstLocked(); await contention.release; return result; }
+        contention.secondEntered(); return target.$queryRaw(...args);
+      };
+    } })), options);
+  } catch (error) {
+    if (contention) contention.errors.push({ code: error?.code, metaCode: error?.meta?.code, metaKeys: Object.keys(error?.meta ?? {}), metaCauseCode: error?.meta?.driverAdapterError?.cause?.originalCode, metaCause: error?.meta?.driverAdapterError?.cause?.kind, causeCode: error?.cause?.code });
+    if (contention && (error?.code === 'P2034' || error?.meta?.code === '40001' || error?.meta?.driverAdapterError?.cause?.originalCode === '40001')) contention.conflicts++;
+    throw error;
+  }
+} };
 registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === 'server-only') return { url: 'data:text/javascript,export%20%7B%7D', shortCircuit: true };
   if (specifier === '@/lib/prisma') return { url: 'data:text/javascript,export%20const%20prisma%3DglobalThis.__guardPrisma', shortCircuit: true };
@@ -36,7 +53,16 @@ test('real PostgreSQL guard serializes duplicates, persists snapshots and enforc
     await db.product.create({ data: { id: productId, slug: `test-${unique}`, sku: `TEST-${unique}`, nameAr: 'منتج اختبار', nameEn: 'Test product', descriptionAr: 'اختبار', categoryId, brandId, priceUsdCents: 1000, stockStatus: 'IN_STOCK', variantAxisName: 'Size', variants: { create: { id: variantId, value: 'Test', normalizedValue: 'test', priceUsdCents: 1234, stockStatus: 'ON_REQUEST' } } } });
     await db.siteSettings.create({ data: { storeNameAr: 'اختبار', storeNameEn: 'Test', usdToSypRate: 12500 } });
     const phone = `+999${BigInt(`0x${randomUUID().replaceAll('-', '').slice(0, 10)}`).toString().padStart(13, '0')}`, input = { productId, variantId, customerName: 'Synthetic Test', customerPhone: phone, note: '' };
-    const results = await Promise.all([submitCustomerInterest(input), submitCustomerInterest(input)]);
+    let firstLocked, secondEntered, releaseFirst;
+    const firstReady = new Promise((resolve) => { firstLocked = resolve; });
+    const secondReady = new Promise((resolve) => { secondEntered = resolve; });
+    const release = new Promise((resolve) => { releaseFirst = resolve; });
+    contention = { claims: 0, conflicts: 0, errors: [], firstLocked, secondEntered, release };
+    const first = submitCustomerInterest(input); await firstReady;
+    const second = submitCustomerInterest(input); await secondReady;
+    await new Promise((resolve) => setTimeout(resolve, 100)); releaseFirst();
+    const results = await Promise.all([first, second]);
+    assert.ok(contention.conflicts >= 1, `Expected a real serialization conflict and retry; statuses=${results.map((item) => item.status)} errors=${JSON.stringify(contention.errors)}`); contention = undefined;
     assert.deepEqual(results.map((item) => item.status).sort(), ['duplicate', 'success']);
     const requests = await db.customerRequest.findMany({ where: { productId } });
     assert.equal(requests.length, 1);
