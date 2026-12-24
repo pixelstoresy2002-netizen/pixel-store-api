@@ -1,0 +1,124 @@
+{
+  "kind": "planned-prelaunch-temporary",
+  "status": "planning-only-not-applied",
+  "target": {
+    "provider": "Neon",
+    "projectId": "billowing-salad-56258743",
+    "branchId": "br-fancy-glitter-bbmo607e",
+    "database": "neondb",
+    "verification": "must reverify independently and confirm current backup before any write"
+  },
+  "policy": "Create only; do not overwrite or delete. Temporary content is not final commercial approval. Prices and statuses below are provisional and must be visibly tracked.",
+  "categories": [
+    {
+      "action": "reuse",
+      "slug": "accessories",
+      "observedId": "fabe6575-79ff-42da-b3dc-cdb2047ab509"
+    }
+  ],
+  "brands": [
+    {
+      "action": "reuse",
+      "slug": "redragon",
+      "observedId": "518465af-e309-4aaa-ab99-6b474930b85a"
+    },
+    {
+      "action": "create-if-absent",
+      "slug": "pixel-prelaunch-demo",
+      "name": "Pixel Pre-launch Demo"
+    }
+  ],
+  "products": [
+    {
+      "action": "create-if-absent",
+      "slug": "redragon-g712-prelaunch",
+      "nameAr": "يد تحكم Redragon G712 - مؤقت",
+      "brandSlug": "redragon",
+      "categorySlug": "accessories",
+      "temporaryPriceUsdCents": 2500,
+      "temporaryAvailability": "ON_REQUEST",
+      "provenance": "Redragon catalog PDF page 1; price and availability are temporary, not extracted from source",
+      "mediaStatus": "missing-rights-and-upload"
+    },
+    {
+      "action": "create-if-absent-hidden",
+      "slug": "pixel-demo-capacity-prelaunch",
+      "nameAr": "عينة خيارات مؤقتة",
+      "brandSlug": "pixel-prelaunch-demo",
+      "categorySlug": "accessories",
+      "temporaryBasePriceUsdCents": 2000,
+      "axisName": "Capacity",
+      "variants": [
+        {
+          "value": "Demo 64",
+          "priceUsdCents": 2000,
+          "stockStatus": "IN_STOCK"
+        },
+        {
+          "value": "Demo 128",
+          "priceUsdCents": 2500,
+          "stockStatus": "ON_REQUEST"
+        },
+        {
+          "value": "Demo 256",
+          "priceUsdCents": 3000,
+          "stockStatus": "OUT_OF_STOCK"
+        }
+      ],
+      "attribute": {
+        "nameAr": "فئة تجريبية",
+        "valueAr": "مؤقت"
+      },
+      "provenance": "Fictional pre-launch test family, not an actual manufacturer product",
+      "mediaStatus": "missing-rights-and-upload"
+    }
+  ],
+  "offers": [
+    {
+      "action": "create-if-absent",
+      "productSlug": "redragon-g712-prelaunch",
+      "titleAr": "عرض تجريبي مؤقت",
+      "titleEn": "Temporary pre-launch offer",
+      "temporaryPriceUsdCents": 2000,
+      "status": "temporary",
+      "provenance": "Explicit temporary pre-launch test price and UTC window; not a commercial guarantee.",
+      "key": "prelaunch-expired-offer",
+      "startsAt": "2026-12-01T00:00:00Z",
+      "endsAt": "2026-12-20T00:00:00Z"
+    },
+    {
+      "action": "create-if-absent",
+      "productSlug": "redragon-g712-prelaunch",
+      "titleAr": "عرض تجريبي مؤقت",
+      "titleEn": "Temporary pre-launch offer",
+      "temporaryPriceUsdCents": 2000,
+      "status": "temporary",
+      "provenance": "Explicit temporary pre-launch test price and UTC window; not a commercial guarantee.",
+      "key": "prelaunch-active-offer",
+      "startsAt": "2026-12-24T00:00:00Z",
+      "endsAt": "2027-01-24T00:00:00Z"
+    },
+    {
+      "action": "create-if-absent",
+      "productSlug": "redragon-g712-prelaunch",
+      "titleAr": "عرض تجريبي مؤقت",
+      "titleEn": "Temporary pre-launch offer",
+      "temporaryPriceUsdCents": 2000,
+      "status": "temporary",
+      "provenance": "Explicit temporary pre-launch test price and UTC window; not a commercial guarantee.",
+      "key": "prelaunch-scheduled-offer",
+      "startsAt": "2027-01-25T00:00:00Z",
+      "endsAt": "2027-02-24T00:00:00Z"
+    }
+  ],
+  "banners": [],
+  "services": [],
+  "media": [],
+  "customerRequests": [],
+  "missing": [
+    "licensed or generated assets and confirmed upload scope",
+    "fresh recovery verification",
+    "publication and full-scope provisioning implementation",
+    "operational authorization and exact reviewed data scope"
+  ]
+}

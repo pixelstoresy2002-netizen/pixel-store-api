@@ -1,0 +1,22 @@
+{
+  "status": "proposal-not-uploaded",
+  "cloudName": "eg8a5nuc",
+  "asset": {
+    "id": "7f53a9e1-c71d-4b69-bd67-ef77680e8e3d",
+    "publicId": "pixel-store/prelaunch/7f53a9e1-c71d-4b69-bd67-ef77680e8e3d",
+    "localPath": "data/prelaunch-assets/temporary-technology-illustration.png",
+    "sha256": "5f742d4d13694c3749a40da059f1e4d374106a6b9d6a5949a909313c024e76a7",
+    "mimeType": "image/png",
+    "sizeBytes": 1718759,
+    "purpose": "temporary generic technology illustration for proposed homepage banner; not product photography",
+    "provenance": "Original AI-generated illustration commissioned for Pixel Store pre-launch; no third-party logos or product claims intended.",
+    "reviewStatus": "owner visual review pending",
+    "managedMediaStatus": "not-created"
+  },
+  "associations": [],
+  "limitations": [
+    "No product or service associations are specified.",
+    "Do not portray the illustration as a real product photo.",
+    "No database writes or uploads have occurred for this image."
+  ]
+}
