@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { getAdminAccess } from '@/lib/admin-auth';
-import { adminApiAuthorizationStatus } from '@/lib/admin-api-authorization';
+import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import { adminProductListInputFromSearchParams, adminProductPagination, normalizeAdminProductListInput } from '@/lib/admin-product-contract';
+import { isTaxonomyKind } from '@/lib/admin-taxonomy-contract';
+import { mutateTaxonomy } from '@/lib/data/admin-taxonomy-mutations';
 import { prisma } from '@/lib/prisma';
 import { publicApiError, publicApiSuccess } from '@/lib/public-api-contract';
 
@@ -45,3 +47,27 @@ export async function GET(request: Request, context: Context) {
     return fail(503, 'ADMIN_TAXONOMY_UNAVAILABLE', 'Taxonomy data is temporarily unavailable.');
   }
 }
+
+async function mutate(request: Request, context: Context, update: boolean) {
+  const requestId = randomUUID();
+  const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'x-request-id': requestId } });
+  const fail = (status: number, code: string, message: string) => json(publicApiError(requestId, { code, message }), status);
+  try {
+    if (adminMutationOriginStatus(request)) return fail(403, 'ADMIN_ORIGIN_DENIED', 'Administrative browser origin is not permitted.');
+    const authorization = adminApiAuthorizationStatus((await getAdminAccess()).authorization);
+    if (authorization) return fail(authorization, authorization === 401 ? 'ADMIN_AUTH_REQUIRED' : 'ADMIN_ACCESS_DENIED', authorization === 401 ? 'Admin authentication is required.' : 'Admin access is denied.');
+    const { kind } = await context.params;
+    if (!isTaxonomyKind(kind)) return fail(404, 'TAXONOMY_NOT_FOUND', 'Taxonomy kind was not found.');
+    let body: unknown;
+    try { body = await request.json(); } catch { return fail(400, 'INVALID_JSON', 'Request body must be valid JSON.'); }
+    const result = await mutateTaxonomy(kind, body, update);
+    if (result.kind === 'invalid') return fail(400, 'VALIDATION_ERROR', 'Taxonomy fields are invalid.');
+    if (result.kind === 'invalid-parent') return fail(400, 'INVALID_CATEGORY_PARENT', 'Category parent is invalid, inactive or would form a cycle.');
+    if (result.kind === 'not-found') return fail(404, 'TAXONOMY_NOT_FOUND', 'Taxonomy record was not found.');
+    if (result.kind === 'referenced') return fail(409, 'TAXONOMY_REFERENCED', 'Referenced taxonomy records cannot be archived.');
+    if (result.kind === 'conflict') return fail(409, 'TAXONOMY_CONFLICT', 'Taxonomy record changed or conflicts with another record.');
+    return json(publicApiSuccess(requestId, { item: result.item }), result.kind === 'created' ? 201 : 200);
+  } catch { return fail(503, 'ADMIN_TAXONOMY_UNAVAILABLE', 'Taxonomy data is temporarily unavailable.'); }
+}
+export async function POST(request: Request, context: Context) { return mutate(request, context, false); }
+export async function PATCH(request: Request, context: Context) { return mutate(request, context, true); }

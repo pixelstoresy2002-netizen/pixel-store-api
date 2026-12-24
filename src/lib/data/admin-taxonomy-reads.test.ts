@@ -17,7 +17,7 @@ let authorization = 'APPROVED'; let transactions = 0; const calls: unknown[] = [
 const model = { count: async (args: unknown) => { calls.push(args); return 21; }, findMany: async (args: unknown) => { calls.push(args); return [{ id: 'one', slug: 'demo', isActive: false }]; } };
 Reflect.set(globalThis, '__taxonomyAccess', async () => ({ authorization }));
 Reflect.set(globalThis, '__taxonomyPrisma', { $transaction: async (fn: (tx: unknown) => Promise<unknown>, options: unknown) => { transactions++; assert.deepEqual(options, { isolationLevel: 'RepeatableRead' }); return fn({ category: model, brand: model, useCaseTag: model }); } });
-const { GET } = await import('../../app/api/admin/taxonomy/[kind]/route.ts');
+const { GET, POST } = await import('../../app/api/admin/taxonomy/[kind]/route.ts');
 const context = (kind: string) => ({ params: Promise.resolve({ kind }) });
 
 test('taxonomy lists are protected and unknown kinds fail before database access', async () => {
@@ -39,4 +39,16 @@ test('taxonomy reads include inactive records and stable bounded pages for all t
     assert.equal(args.where.isActive, false); assert.equal(args.skip, 20); assert.equal(args.take, 20);
     assert.deepEqual(args.orderBy, [{ sortOrder: 'asc' }, { id: 'asc' }]);
   }
+});
+
+test('taxonomy mutations reject untrusted origins and anonymous users before database access', async () => {
+  const previous = process.env.ADMIN_ALLOWED_ORIGINS;
+  try {
+    process.env.ADMIN_ALLOWED_ORIGINS = 'https://admin.example.test'; transactions = 0;
+    authorization = 'APPROVED';
+    assert.equal((await POST(new Request('https://example.test', { method: 'POST', headers: { origin: 'https://untrusted.invalid' }, body: '{}' }), context('categories'))).status, 403);
+    authorization = 'ANONYMOUS';
+    assert.equal((await POST(new Request('https://example.test', { method: 'POST', headers: { origin: 'https://admin.example.test' }, body: '{}' }), context('categories'))).status, 401);
+    assert.equal(transactions, 0);
+  } finally { if (previous === undefined) delete process.env.ADMIN_ALLOWED_ORIGINS; else process.env.ADMIN_ALLOWED_ORIGINS = previous; }
 });
