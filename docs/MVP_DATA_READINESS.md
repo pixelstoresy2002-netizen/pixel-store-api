@@ -25,3 +25,9 @@ No approved real content manifest, image ownership manifest, Cloudinary upload o
 ## Read-only Neon confirmation (2026-12-24)
 
 Neon independently confirmed the exact target in the plan and its database. The current database has 24 products, 20 categories, 11 brands, 4 use-case tags, 3 services, and no structured attribute definitions/values, variants, offers, banners or customer requests. The planned `accessories` category and `redragon` brand IDs match active records; the proposed demo brand and product slugs are absent at observation. These facts expire; recheck in the apply transaction. A manual snapshot from 2026-12-22 remains listed, but restore has not been tested and its sufficiency for a later write must be established. No data was provisioned.
+
+## Cloudinary connectivity test (prepared; not executed)
+
+The owner identified cloud `eg8a5nuc`. Set server-only `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in local `.env` and Vercel Production; never put a secret in Git or a `NEXT_PUBLIC_` variable. From the backend repository, `node --experimental-strip-types scripts/cloudinary-connectivity.mjs --upload-test` reads only the local `.env`, requires that exact cloud name, creates a single server-generated 1×1 PNG in `pixel-store/prelaunch/`, and verifies public delivery. It uses the real upload core/transport but an isolated test receipt, not the Admin API or database.
+
+Before the upload the script creates an ignored `.env.cloudinary-test-<uuid>.json` receipt recording the public ID and PENDING state; a confirmed upload records READY and the URL. Retain it for reconciliation. A failed/uncertain provider response may still have created an asset; do not blindly retry or delete. No production database migration, Cloudinary cleanup, asset attachment, or deployment is performed by this command. Real catalog images still require appropriate rights, managed-media persistence, and separate end-to-end verification.
