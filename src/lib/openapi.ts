@@ -95,6 +95,9 @@ export const openapiDocument = {
       get: { tags: ['Authentication'], summary: 'Better Auth GET handler', description: 'The get-session subpath returns BetterAuthSessionResponse (null when signed out). Other subpaths return provider-defined responses.', parameters: [{ name: 'path', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Provider-defined Better Auth response.' }, 503: { description: 'Authentication environment is not configured.' } } },
       post: { tags: ['Authentication'], summary: 'Better Auth POST handler', description: 'Provider-defined request schema. Browser callers must originate from a configured trusted Admin origin.', parameters: [{ name: 'path', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Provider-defined Better Auth response.' }, 403: { description: 'Untrusted origin.' }, 503: { description: 'Authentication environment is not configured.' } } },
     },
+    '/api/version': {
+      get: { tags: ['Public'], summary: 'Read build commit identity', description: 'Full Vercel Git SHA embedded during the build, or null when unavailable. Does not consult GitHub main.', responses: { 200: { description: 'Build identity.', content: { 'application/json': { schema: { type: 'object', required: ['commit', 'source'], properties: { commit: { type: ['string', 'null'], pattern: '^[0-9a-f]{40}$' }, source: { const: 'VERCEL_GIT_COMMIT_SHA' } } } } } } } },
+    },
     '/api/admin/settings': {
       get: {
         tags: ['Admin'], summary: 'Read the singleton store settings', security: [{ betterAuthCookie: [] }],
@@ -187,7 +190,7 @@ export function validateOpenApiDocument(document: unknown): document is typeof o
     paths?: Record<string, Record<string, { responses?: unknown }>>;
   };
   const requiredOperations = [
-    ['/api/health', 'get'], ['/api/catalog', 'get'], ['/api/products/{slug}', 'get'],
+    ['/api/health', 'get'], ['/api/version', 'get'], ['/api/catalog', 'get'], ['/api/products/{slug}', 'get'],
     ['/api/content', 'get'], ['/api/services/{slug}', 'get'], ['/api/customer-interest', 'post'],
     ['/api/auth/{path}', 'get'], ['/api/auth/{path}', 'post'], ['/api/admin/settings', 'get'], ['/api/admin/settings', 'patch'], ['/api/admin/analytics', 'get'], ['/api/admin/attributes', 'get'], ['/api/admin/products', 'get'],
     ['/api/admin/products', 'post'], ['/api/admin/products', 'patch'],

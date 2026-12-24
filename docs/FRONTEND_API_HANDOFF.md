@@ -4,6 +4,8 @@ The hidden variant POST and Admin attribute-reference/ID contracts below are par
 
 The API origin is `https://api.pixelstoreonline.com`. Use the backend for data and pricing; frontends do not connect to the database. Interactive reference and machine contract are at `/docs` and `/openapi.json`; the generated Postman collection is at `/postman-collection.json`.
 
+The local release adds `GET /api/version`, a static build-time `{commit,source}` response. `commit` is the full Vercel-provided Git SHA, or null if unavailable; `source` is `VERCEL_GIT_COMMIT_SHA`. After deployment, compare the custom-domain response with the expected release SHA and provider deployment metadata. This endpoint is not yet deployed.
+
 Public reads and inquiry submission need no Admin session. Most API successes are `{ "requestId": "…", "data": … }`; errors are `{ "requestId": "…", "error": { "code": "…", "message": "…" } }`. `/api/health` returns `{ "status": "ok" }`; Better Auth responses follow its own contract. Handle 400 validation, 401 session, 403 origin/access, 404 missing, 409 conflict, and 503 unavailable. Browser clients use `credentials: 'include'` for Admin. The backend must allow the exact browser origin in its CORS and Admin origin configuration; mutations also check the Admin origin. Better Auth uses an HttpOnly cookie and an allowlisted Admin email, not a bearer token.
 
 ## Admin
