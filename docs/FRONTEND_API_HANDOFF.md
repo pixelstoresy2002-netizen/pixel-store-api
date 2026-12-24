@@ -59,7 +59,7 @@ The local release adds protected `GET /api/admin/analytics`, returning `{request
 
 `GET /api/admin/customer-requests` accepts `page`, `limit`, `status`, and `q`. Historical `variant` is null for simple products or `{id, axisName, value}` from the stored snapshot. `usdPriceCentsSnapshot`, `usdRateSnapshot`, and string `sypPriceSnapshot` are historical values. `PATCH` requires `id`, `expectedUpdatedAt`, and `status` and/or `adminNotes`; it preserves snapshots. Handle 409 `REQUEST_CONFLICT` by refreshing.
 
-Taxonomy, media, offers, banners, services, and settings do not have Admin CRUD endpoints in this backend; do not invent them. Authenticated Admin integration still needs validation with an existing session.
+The local release adds `GET /api/admin/taxonomy/{kind}` where kind is `categories`, `brands` or `use-case-tags`. It requires Admin authorization, includes inactive records unless filtered by `active=true|false`, and accepts `q`, `page`, and `limit` (default 20, maximum 50). Results include stable IDs, ordering, timestamps and relation counts; categories also include parentId. Sort is sortOrder then ID. Taxonomy mutations, media, offers, banners and service Admin CRUD are not implemented; do not invent them. Authenticated Admin integration still needs validation with an existing session.
 
 ## Customer
 

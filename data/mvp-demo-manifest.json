@@ -1,0 +1,18 @@
+{
+  "kind": "synthetic-test-only",
+  "description": "Fictional fixtures for an owner-approved disposable local target; never production content.",
+  "categories": [
+    { "slug": "demo-electronics", "nameAr": "تجربة إلكترونيات", "nameEn": "Demo Electronics" },
+    { "slug": "demo-accessories", "nameAr": "تجربة ملحقات", "nameEn": "Demo Accessories", "parentSlug": "demo-electronics" }
+  ],
+  "brands": [{ "slug": "demo-brand", "name": "Demo Brand" }],
+  "tags": [{ "slug": "demo-desk", "nameAr": "تجربة مكتب", "nameEn": "Demo Desk" }],
+  "products": [
+    { "slug": "demo-simple-device", "nameAr": "منتج تجريبي بسيط", "priceUsdCents": 1000, "categoryId": "11111111-1111-4111-8111-111111111111", "brandId": "22222222-2222-4222-8222-222222222222" },
+    { "slug": "demo-variant-device", "nameAr": "منتج تجريبي بخيارات", "priceUsdCents": 2000, "categoryId": "11111111-1111-4111-8111-111111111111", "brandId": "22222222-2222-4222-8222-222222222222", "variantConfiguration": { "enabled": true, "axisName": "Size", "variants": [{ "value": "Small", "priceUsdCents": 2000, "stockStatus": "ON_REQUEST", "sortOrder": 0, "isActive": true }, { "value": "Large", "priceUsdCents": 2500, "stockStatus": "OUT_OF_STOCK", "sortOrder": 1, "isActive": true }] } }
+  ],
+  "productReferenceIds": "Synthetic placeholders; resolve category and brand slugs on an authorized target before persistence.",
+  "media": [],
+  "plannedCoverage": ["structured attributes", "gallery images", "offer states", "hero and promo banners", "services", "settings", "fictional inquiry statuses"],
+  "coverageStatus": "incomplete: no database writes or real media have been performed"
+}

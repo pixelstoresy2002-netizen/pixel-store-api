@@ -98,6 +98,13 @@ export const openapiDocument = {
     '/api/version': {
       get: { tags: ['Public'], summary: 'Read build commit identity', description: 'Full Vercel Git SHA embedded during the build, or null when unavailable. Does not consult GitHub main.', responses: { 200: { description: 'Build identity.', content: { 'application/json': { schema: { type: 'object', required: ['commit', 'source'], properties: { commit: { type: ['string', 'null'], pattern: '^[0-9a-f]{40}$' }, source: { const: 'VERCEL_GIT_COMMIT_SHA' } } } } } } } },
     },
+    '/api/admin/taxonomy/{kind}': {
+      get: {
+        tags: ['Admin'], summary: 'List taxonomy records', security: [{ betterAuthCookie: [] }], description: 'Includes active and inactive records by default. Results sort by sortOrder then stable ID. This local release only supports taxonomy reads.',
+        parameters: [{ name: 'kind', in: 'path', required: true, schema: { type: 'string', enum: ['categories', 'brands', 'use-case-tags'] } }, { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 10000 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }, { name: 'q', in: 'query', schema: { type: 'string', maxLength: 120 } }, { name: 'active', in: 'query', schema: { type: 'boolean' } }],
+        responses: { 200: jsonResponse('Paginated taxonomy records.', responseRef('AdminTaxonomyList')), 401: errorResponse('ADMIN_AUTH_REQUIRED.'), 403: errorResponse('ADMIN_ACCESS_DENIED.'), 404: errorResponse('TAXONOMY_NOT_FOUND.'), 503: errorResponse('ADMIN_TAXONOMY_UNAVAILABLE.') },
+      },
+    },
     '/api/admin/settings': {
       get: {
         tags: ['Admin'], summary: 'Read the singleton store settings', security: [{ betterAuthCookie: [] }],
@@ -192,7 +199,7 @@ export function validateOpenApiDocument(document: unknown): document is typeof o
   const requiredOperations = [
     ['/api/health', 'get'], ['/api/version', 'get'], ['/api/catalog', 'get'], ['/api/products/{slug}', 'get'],
     ['/api/content', 'get'], ['/api/services/{slug}', 'get'], ['/api/customer-interest', 'post'],
-    ['/api/auth/{path}', 'get'], ['/api/auth/{path}', 'post'], ['/api/admin/settings', 'get'], ['/api/admin/settings', 'patch'], ['/api/admin/analytics', 'get'], ['/api/admin/attributes', 'get'], ['/api/admin/products', 'get'],
+    ['/api/auth/{path}', 'get'], ['/api/auth/{path}', 'post'], ['/api/admin/taxonomy/{kind}', 'get'], ['/api/admin/settings', 'get'], ['/api/admin/settings', 'patch'], ['/api/admin/analytics', 'get'], ['/api/admin/attributes', 'get'], ['/api/admin/products', 'get'],
     ['/api/admin/products', 'post'], ['/api/admin/products', 'patch'],
     ['/api/admin/customer-requests', 'get'], ['/api/admin/customer-requests', 'patch'],
   ];

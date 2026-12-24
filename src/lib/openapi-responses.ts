@@ -62,6 +62,11 @@ export const responseSchemas = {
   AdminAttributeReferences: obj({ items: arr(obj({ definitionId: str, valueId: str, name: adminAttributeText, value: adminAttributeText })), pagination: ref('Pagination') }),
   AdminAnalytics: obj({ products: obj({ total: num, active: num }), customerRequests: obj({ total: num, byStatus: obj({ NEW: num, CONTACTED: num, IN_PROGRESS: num, COMPLETED: num, CANCELLED: num }) }), offers: obj({ active: num }), services: obj({ active: num }), asOf: dt }),
   AdminSettings: obj({ id: str, storeNameAr: str, storeNameEn: str, storeDescriptionAr: nullableString, storeDescriptionEn: nullableString, usdToSypRate: num, phone: nullableString, whatsapp: nullableString, email: nullableString, addressAr: nullableString, addressEn: nullableString, facebook: nullableString, instagram: nullableString, createdAt: dt, updatedAt: dt }),
+  AdminTaxonomyList: { oneOf: [
+    obj({ kind: { const: 'categories' }, items: arr(obj({ id: str, slug: str, nameAr: str, nameEn: str, parentId: nullableString, isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt, _count: obj({ products: num, children: num }) })), pagination: ref('Pagination') }),
+    obj({ kind: { const: 'brands' }, items: arr(obj({ id: str, slug: str, name: str, isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt, _count: obj({ products: num }) })), pagination: ref('Pagination') }),
+    obj({ kind: { const: 'use-case-tags' }, items: arr(obj({ id: str, slug: str, nameAr: str, nameEn: str, isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt, _count: obj({ products: num, categories: num }) })), pagination: ref('Pagination') }),
+  ] },
   AdminCustomerRequest: request,
   AdminCustomerRequestList: obj({ items: arr(ref('AdminCustomerRequest')), pagination: ref('Pagination') }),
   InquirySuccess: obj({ status: { const: 'success' }, priceUsdCents: num, variantId: str }, ['variantId']),
