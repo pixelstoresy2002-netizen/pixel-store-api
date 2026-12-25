@@ -1,0 +1,11 @@
+# Privileged provisioning boundary for the approved manifest
+
+The owner authorized the exact data and media scope in `data/prelaunch-live-acceptance-proposal.json` (SHA-256 `b34cb35851486cf5e5c63796175a038b4be0c00b093dcd176342526846f144df`). This does not make a different tool or manifest equivalent.
+
+The existing `scripts/provision-prelaunch-drafts.mjs` was invoked with the approved file in preview mode. It failed manifest validation **before connecting to a database**. Its supported plan format and product payload differ: it creates hidden draft products with generated SKUs and limited descriptions; it does not implement the approved five existing-product changes, exact three family payloads, ManagedMedia/uploads, category, banners or publication. Do not substitute the older draft manifest or run its apply path against production to approximate the approved data.
+
+A separate privileged direct-database/operator path would require an exact, reviewed and tested implementation that reads the approved hash and asset hashes; preserves all fields and relationships outside scope; uses the production validators and mutation semantics; verifies media ownership and avoids partial publication; records deterministic IDs and operation receipts; handles partial failure without blind retry; and supplies a precise preview against the current verified target. It must include the 15 specifically authorized media uploads and their reconciliation, not only draft products. The existing tool does not yet meet those conditions.
+
+Before executing such a path, obtain explicit authorization for **that reviewed direct database and provider execution method**, its exact script/preview, and the current recovery and maintenance conditions. The owner's existing authorization for the manifest's content is retained; do not ask again for a product decision on variant publication or temporary content. A privileged direct path would not demonstrate Better Auth, Admin allowlisting, browser-origin enforcement, or actual Admin UI acceptance; those remain separate checks.
+
+Until that implementation, review and method authorization exist, use only the owner-operated isolated browser session checker and the supported manual UI workflow described in `PRELAUNCH_OWNER_ACCEPTANCE.md`. Neither this boundary document nor the session checker writes or uploads production data.
