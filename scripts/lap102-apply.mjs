@@ -42,7 +42,7 @@ export async function ensureLap102Media(db, plan, config, transport, verifyDeliv
   return output;
 }
 
-function productAdapter(tx, family) {
+export function productAdapter(tx, family) {
   return {
     category: tx.category, brand: tx.brand, offer: tx.offer, productVariant: tx.productVariant,
     managedMedia: tx.managedMedia, useCaseTag: tx.useCaseTag, laptopSpecs: tx.laptopSpecs,

@@ -56,6 +56,26 @@ test('approved exact scope uses production cores, preserves records, rolls back 
     await assert.rejects(db.$transaction((tx) => applyLap102Content(new Proxy(tx, { get(object, property, receiver) { if (property !== 'homepageBanner') return Reflect.get(object, property, receiver); return new Proxy(object.homepageBanner, { get(delegate, method, inner) { if (method === 'create') return async () => { throw new Error('synthetic banner failure'); }; return Reflect.get(delegate, method, inner); } }); } }), plan, (stage) => { failureStage = stage; }), { isolationLevel: 'Serializable', timeout: 60000 }), /synthetic banner failure/u);
     assert.equal(failureStage, 'banner:0');
     assert.equal(await db.product.count(), 5); assert.equal(await db.productImage.count(), 0); assert.equal(await db.productAttribute.count(), 0); assert.equal(await db.brand.count({ where: { id: plan.brandId } }), 0); assert.equal(await db.managedMedia.count(), 15);
+    // Simulate a slow response at the actual final verification, after the full
+    // manifest has been written inside the transaction. No production data is used.
+    let slowStage = 'unknown', delayed = false;
+    await assert.rejects(db.$transaction((tx) => {
+      const slow = new Proxy(tx, { get(object, property, receiver) {
+        if (property !== 'product') return Reflect.get(object, property, receiver);
+        return new Proxy(object.product, { get(delegate, method, inner) {
+          const fn = Reflect.get(delegate, method, inner);
+          if (method !== 'findUnique') return fn;
+          return async (...args) => {
+            const promise = fn.apply(delegate, args);
+            if (slowStage === 'final-verification' && !delayed) { delayed = true; promise.catch(() => {}); await new Promise((resolve) => setTimeout(resolve, 9000)); }
+            return promise;
+          };
+        } });
+      } });
+      return applyLap102Content(slow, plan, (stage) => { slowStage = stage; });
+    }, { isolationLevel: 'Serializable', timeout: 8000 }), (error) => sanitizedFailure(error, slowStage).prismaCodes.includes('P2028'));
+    assert.equal(delayed, true); assert.equal(slowStage, 'final-verification');
+    assert.equal(await db.product.count(), 5); assert.equal(await db.productImage.count(), 0); assert.equal(await db.productAttribute.count(), 0); assert.equal(await db.managedMedia.count(), 15);
     let lastOperation;
     const result = await db.$transaction((tx) => applyLap102Content(traceTransaction(tx, (operation) => { lastOperation = operation; }), plan), { isolationLevel: 'Serializable', timeout: 60000 });
     assert.equal(result.mode, 'applied'); assert.equal(result.products.length, 3);

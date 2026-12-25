@@ -23,27 +23,32 @@ export async function inspectMedia(tx, plan) {
   return result;
 }
 
-/** Returns true only when every owned result already matches the entire approved scope. */
-export async function isComplete(tx, plan, media, mismatch = () => {}) {
-  const failed = (label, checks) => { const fields = Object.entries(checks).filter(([, ok]) => !ok).map(([field]) => field); if (!fields.length) return false; mismatch(`${label}:${fields.join(',')}`); return true; };
-  if ([...media.values()].some((item) => !item)) return false;
-  const brand = await tx.brand.findUnique({ where: { id: plan.brandId } });
-  if (!brand || brand.slug !== plan.brand.slug || brand.name !== plan.brand.name || !brand.isActive || brand.normalizedName !== normalizeAttributeIdentity(plan.brand.name)) return false;
-  for (const [index, item] of plan.existing.entries()) {
+const failed = (mismatch, label, checks) => { const fields = Object.entries(checks).filter(([, ok]) => !ok).map(([field]) => field); if (!fields.length) return false; mismatch(`${label}:${fields.join(',')}`); return true; };
+
+/** Compare one product using the exact query and checks used by final verification. */
+export async function verifyExistingProduct(tx, item, media, index, mismatch = () => {}) {
     const row = await tx.product.findUnique({ where: { id: item.id }, include: { images: true, attributes: { include: { attributeDefinition: true, attributeValue: true } }, variants: true } });
     const imageInput = item.patch.galleryConfiguration.items[0], asset = media.get(imageInput.mediaId), attr = item.patch.attributeConfiguration.items[0];
     if (!row) { mismatch(`existing-${index}:missing`); return false; }
-    if (failed(`existing-${index}-images-${row.images.length}-attributes-${row.attributes.length}-variants-${row.variants.length}`, { slug: row.slug === item.slug, priceUsdCents: row.priceUsdCents === item.observedPriceUsdCents, stockStatus: row.stockStatus === item.observedAvailability, isActive: row.isActive, variants: row.variants.length === 0, images: row.images.length === 1, attributes: row.attributes.length === 1 })) return false;
+    if (failed(mismatch, `existing-${index}-images-${row.images.length}-attributes-${row.attributes.length}-variants-${row.variants.length}`, { slug: row.slug === item.slug, priceUsdCents: row.priceUsdCents === item.observedPriceUsdCents, stockStatus: row.stockStatus === item.observedAvailability, isActive: row.isActive, variants: row.variants.length === 0, images: row.images.length === 1, attributes: row.attributes.length === 1 })) return false;
     const image = row.images[0], association = row.attributes[0];
-    if (failed(`existing-${index}-image`, { id: image.id === productImageId(row.id, asset.publicId), publicId: image.publicId === asset.publicId, url: image.url === asset.url, sortOrder: image.sortOrder === 0, altAr: image.altAr === imageInput.altAr, altEn: image.altEn === imageInput.altEn })) return false;
+    if (failed(mismatch, `existing-${index}-image`, { id: image.id === productImageId(row.id, asset.publicId), publicId: image.publicId === asset.publicId, url: image.url === asset.url, sortOrder: image.sortOrder === 0, altAr: image.altAr === imageInput.altAr, altEn: image.altEn === imageInput.altEn })) return false;
     const definitionId = stableId(`definition:${normalizeAttributeIdentity(attr.nameAr)}`), valueId = stableId(`value:${definitionId}:${normalizeAttributeIdentity(attr.valueAr)}`);
-    if (failed(`existing-${index}-attribute`, { id: association.id === stableId(`association:${row.id}:${definitionId}`), definitionId: association.attributeDefinitionId === definitionId, valueId: association.attributeValueId === valueId, sortOrder: association.sortOrder === attr.sortOrder, normalizedName: association.attributeDefinition.normalizedName === normalizeAttributeIdentity(attr.nameAr), nameAr: association.attributeDefinition.nameAr === attr.nameAr, nameEn: association.attributeDefinition.nameEn === attr.nameEn, normalizedValue: association.attributeValue.normalizedValue === normalizeAttributeIdentity(attr.valueAr), valueAr: association.attributeValue.valueAr === attr.valueAr, valueEn: association.attributeValue.valueEn === attr.valueEn, ownership: association.attributeValue.attributeDefinitionId === association.attributeDefinitionId })) return false;
-  }
+    if (failed(mismatch, `existing-${index}-attribute`, { id: association.id === stableId(`association:${row.id}:${definitionId}`), definitionId: association.attributeDefinitionId === definitionId, valueId: association.attributeValueId === valueId, sortOrder: association.sortOrder === attr.sortOrder, normalizedName: association.attributeDefinition.normalizedName === normalizeAttributeIdentity(attr.nameAr), nameAr: association.attributeDefinition.nameAr === attr.nameAr, nameEn: association.attributeDefinition.nameEn === attr.nameEn, normalizedValue: association.attributeValue.normalizedValue === normalizeAttributeIdentity(attr.valueAr), valueAr: association.attributeValue.valueAr === attr.valueAr, valueEn: association.attributeValue.valueEn === attr.valueEn, ownership: association.attributeValue.attributeDefinitionId === association.attributeDefinitionId })) return false;
+  return true;
+}
+
+/** Returns true only when every owned result already matches the entire approved scope. */
+export async function isComplete(tx, plan, media, mismatch = () => {}) {
+  if ([...media.values()].some((item) => !item)) return false;
+  const brand = await tx.brand.findUnique({ where: { id: plan.brandId } });
+  if (!brand || brand.slug !== plan.brand.slug || brand.name !== plan.brand.name || !brand.isActive || brand.normalizedName !== normalizeAttributeIdentity(plan.brand.name)) return false;
+  for (const [index, item] of plan.existing.entries()) if (!await verifyExistingProduct(tx, item, media, index, mismatch)) return false;
   for (const [index, family] of plan.families.entries()) {
     const row = await tx.product.findUnique({ where: { id: family.productId }, include: { variants: true, images: true, attributes: true } }), expected = family.product;
     const cover = media.get(family.coverMediaId), override = family.variantOverrideMediaId ? media.get(family.variantOverrideMediaId) : null;
     if (!row) { mismatch(`family-${index}:missing`); return false; }
-    if (failed(`family-${index}`, { slug: row.slug === expected.slug, sku: row.sku === expected.sku, nameAr: row.nameAr === expected.nameAr, nameEn: row.nameEn === expected.nameEn, descriptionAr: row.descriptionAr === expected.descriptionAr, descriptionEn: row.descriptionEn === expected.descriptionEn, priceUsdCents: row.priceUsdCents === expected.priceUsdCents, stockStatus: row.stockStatus === resolveVariantRepresentativePricing(expected.variantConfiguration.variants).stockStatus, categoryId: row.categoryId === expected.categoryId, brandId: row.brandId === plan.brandId, variantAxisName: row.variantAxisName === expected.variantConfiguration.axisName, isActive: row.isActive, variants: row.variants.length === 3, images: row.images.length === (override ? 2 : 1), attributes: row.attributes.length === 0 })) return false;
+    if (failed(mismatch, `family-${index}`, { slug: row.slug === expected.slug, sku: row.sku === expected.sku, nameAr: row.nameAr === expected.nameAr, nameEn: row.nameEn === expected.nameEn, descriptionAr: row.descriptionAr === expected.descriptionAr, descriptionEn: row.descriptionEn === expected.descriptionEn, priceUsdCents: row.priceUsdCents === expected.priceUsdCents, stockStatus: row.stockStatus === resolveVariantRepresentativePricing(expected.variantConfiguration.variants).stockStatus, categoryId: row.categoryId === expected.categoryId, brandId: row.brandId === plan.brandId, variantAxisName: row.variantAxisName === expected.variantConfiguration.axisName, isActive: row.isActive, variants: row.variants.length === 3, images: row.images.length === (override ? 2 : 1), attributes: row.attributes.length === 0 })) return false;
     const coverImage = row.images.find((image) => image.id === productImageId(row.id, cover.publicId));
     const overrideImage = override ? row.images.find((image) => image.id === productImageId(row.id, override.publicId)) : null;
     if (!coverImage || coverImage.publicId !== cover.publicId || coverImage.url !== cover.url || coverImage.sortOrder !== 0 || coverImage.altAr !== null || coverImage.altEn !== null || (override && (!overrideImage || overrideImage.url !== override.url || overrideImage.sortOrder !== 1 || overrideImage.altAr !== null || overrideImage.altEn !== null))) { mismatch(`family-${index}:image`); return false; }
