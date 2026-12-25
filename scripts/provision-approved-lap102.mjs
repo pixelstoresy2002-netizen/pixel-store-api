@@ -7,13 +7,15 @@ import { PrismaClient } from '../src/generated/prisma/client.ts';
 import { cloudinaryTransport, mediaConfig } from '../src/lib/media-upload-core.ts';
 import { APPROVED_DIGEST, EXPECTED_RELEASE, TARGET, compileLap102, sha256 } from './lap102-plan.mjs';
 import { inspectLap102 } from './lap102-preflight.mjs';
-import { applyLap102Content, ensureLap102Media } from './lap102-apply.mjs';
+import { applyLap102Content, ensureLap102Media, verifyReadyLap102Media } from './lap102-apply.mjs';
+import { sanitizedFailure, traceTransaction } from './lap102-diagnostics.mjs';
 
 const migrations = ['20261114000000_init_pixel_store', '20261122000000_remove_legacy_account_issuer', '20261214000000_add_product_variants', '20261214010000_add_product_attributes', '20261214020000_simplify_product_entry', '20261214030000_add_customer_request_variant_snapshots', '20261224000000_add_managed_media', '20261224010000_add_inquiry_attempt_guard'];
-const filenames = ['scripts/provision-approved-lap102.mjs', 'scripts/lap102-plan.mjs', 'scripts/lap102-preflight.mjs', 'scripts/lap102-apply.mjs', 'src/lib/admin-product-contract.ts', 'src/lib/admin-offer-contract.ts', 'src/lib/admin-banner-contract.ts', 'src/lib/admin-taxonomy-contract.ts', 'src/lib/data/admin-product-mutation-core.ts', 'src/lib/data/admin-product-contract.ts', 'src/lib/data/admin-offer-core.ts', 'src/lib/product-attributes.ts', 'src/lib/product-variants.ts', 'src/lib/product-sku.ts', 'src/lib/variant-public-release.ts', 'src/lib/media-upload-core.ts', 'prisma/schema.prisma', 'prisma.config.ts', 'package.json', 'package-lock.json', ...migrations.map((name) => `prisma/migrations/${name}/migration.sql`)];
+const filenames = ['scripts/provision-approved-lap102.mjs', 'scripts/lap102-plan.mjs', 'scripts/lap102-preflight.mjs', 'scripts/lap102-apply.mjs', 'scripts/lap102-diagnostics.mjs', 'src/lib/admin-product-contract.ts', 'src/lib/admin-offer-contract.ts', 'src/lib/admin-banner-contract.ts', 'src/lib/admin-taxonomy-contract.ts', 'src/lib/data/admin-product-mutation-core.ts', 'src/lib/data/admin-product-contract.ts', 'src/lib/data/admin-offer-core.ts', 'src/lib/product-attributes.ts', 'src/lib/product-variants.ts', 'src/lib/product-sku.ts', 'src/lib/variant-public-release.ts', 'src/lib/media-upload-core.ts', 'prisma/schema.prisma', 'prisma.config.ts', 'package.json', 'package-lock.json', ...migrations.map((name) => `prisma/migrations/${name}/migration.sql`)];
 const args = new Map(process.argv.slice(2).map((arg) => { const i = arg.indexOf('='); return i < 0 ? [arg, ''] : [arg.slice(0, i), arg.slice(i + 1)]; }));
-const allowed = new Set(['--dry-run', '--apply', '--method-authorization', '--approved-bundle', '--backup-receipt', '--attest-deployed-publication', '--attest-locked-dependencies', '--maintenance-confirmed', '--operator-label']);
+const allowed = new Set(['--dry-run', '--apply', '--resume-content-only', '--method-authorization', '--approved-bundle', '--backup-receipt', '--attest-deployed-publication', '--attest-locked-dependencies', '--maintenance-confirmed', '--operator-label']);
 if ([...args.keys()].some((key) => !allowed.has(key)) || args.has('--apply') === args.has('--dry-run')) throw new Error('Specify exactly one of --dry-run or --apply with documented options.');
+if (args.has('--resume-content-only') && !args.has('--apply')) throw new Error('Content-only resumption requires apply mode.');
 
 async function bundleDigest() {
   async function generatedFiles(folder) {
@@ -86,15 +88,29 @@ async function main() {
     }, { isolationLevel: 'RepeatableRead', maxWait: 15000, timeout: 90000 });
     const report = { mode: applying ? 'apply' : 'dry-run', target: TARGET, release: EXPECTED_RELEASE, manifestSha256: APPROVED_DIGEST, bundleSha256: bundle, contentState: preview.mode, operations: { existingProducts: plan.existing.map((item) => ({ slug: item.slug, id: item.id, expectedUpdatedAt: item.patch.expectedUpdatedAt, priceUsdCents: item.observedPriceUsdCents, stockStatus: item.observedAvailability, galleryConfiguration: item.patch.galleryConfiguration, attributeConfiguration: item.patch.attributeConfiguration })), newBrand: { id: plan.brandId, slug: plan.brand.slug, name: plan.brand.name }, families: plan.families.map((item) => ({ slug: item.product.slug, id: item.productId, sku: item.product.sku, nameAr: item.product.nameAr, nameEn: item.product.nameEn, descriptionAr: item.product.descriptionAr, descriptionEn: item.product.descriptionEn, priceUsdCents: item.product.priceUsdCents, categoryId: item.product.categoryId, brandId: item.product.brandId, axisName: item.product.variantConfiguration.axisName, variants: item.product.variantConfiguration.variants.map((variant, index) => ({ ...variant, id: item.variantIds[index] })), coverMediaId: item.coverMediaId, variantOverrideMediaId: item.variantOverrideMediaId, overrideVariantIndex: item.variantOverrideMediaId ? 0 : null })), media: plan.uploads.map((item) => ({ id: item.idempotencyKey, publicId: item.cloudPublicId, purpose: item.purpose, sha256: item.sha256, existingReady: Boolean(preview.media.get(item.idempotencyKey)) })), category: plan.category, offers: plan.offers.map((item) => ({ id: item.id, productSlug: item.productSlug, ...item.payload, state: item.state })), banners: plan.banners.map((item) => ({ id: item.id, ...item.payload, finalIsActive: true })), settings: 'unchanged', services: 'unchanged', syntheticInquiries: 'not executed by this tool' } };
     if (!applying || preview.mode === 'already-applied') { console.log(JSON.stringify(report, null, 2)); return; }
+    if (args.has('--resume-content-only') && [...preview.media.values()].some((item) => !item)) throw new Error('Content-only resumption requires all approved media to be READY.');
     receiptPath = resolve(backup.folder, `lap102-${bundle}-${Date.now()}.receipt.json`);
     receipt = { manifestSha256: APPROVED_DIGEST, bundleSha256: bundle, target: TARGET, backupSha256: backup.sha256, operatorLabel: args.get('--operator-label'), startedAt: new Date().toISOString(), events: [] };
     await writeFile(receiptPath, JSON.stringify(receipt, null, 2), { flag: 'wx' });
     const record = async (event) => { receipt.events.push({ ...event, at: new Date().toISOString() }); await writeFile(receiptPath, JSON.stringify(receipt, null, 2)); };
-    await ensureLap102Media(db, plan, config, cloudinaryTransport, async (imageUrl) => { const response = await fetch(imageUrl, { signal: AbortSignal.timeout(30000), redirect: 'error' }); const ok = response.ok && (response.headers.get('content-type') ?? '').startsWith('image/'); await response.body?.cancel(); return ok; }, record);
+    const verifyDelivery = async (imageUrl) => { const response = await fetch(imageUrl, { signal: AbortSignal.timeout(30000), redirect: 'error' }); const ok = response.ok && (response.headers.get('content-type') ?? '').startsWith('image/'); await response.body?.cancel(); return ok; };
+    if (args.has('--resume-content-only')) {
+      await verifyReadyLap102Media(plan, preview.media, verifyDelivery);
+      await record({ phase: 'media-reuse-confirmed', count: preview.media.size });
+    } else await ensureLap102Media(db, plan, config, cloudinaryTransport, verifyDelivery, record);
     await record({ phase: 'content-transaction-started' });
     // Local operator attestation only; this does not modify Vercel settings.
     process.env.PIXEL_STORE_VARIANT_PUBLICATION = 'enabled';
-    const result = await db.$transaction(async (tx) => { await verifyTarget(tx, sums); return applyLap102Content(tx, plan); }, { isolationLevel: 'Serializable', maxWait: 15000, timeout: 120000 });
+    let stage = 'verify-target', operation = 'raw-query';
+    let result;
+    try {
+      result = await db.$transaction(async (tx) => { await verifyTarget(tx, sums); return applyLap102Content(traceTransaction(tx, (value) => { operation = value; }), plan, (value) => { stage = value; operation = 'unknown'; }); }, { isolationLevel: 'Serializable', maxWait: 15000, timeout: 120000 });
+    } catch (error) {
+      const diagnostic = sanitizedFailure(error, stage, operation);
+      await record(diagnostic);
+      console.error(JSON.stringify(diagnostic));
+      throw error;
+    }
     contentCommitted = true; await record({ phase: 'content-transaction-finished', result });
     console.log(JSON.stringify({ ...report, result, receiptPath }, null, 2));
   } catch (error) {
