@@ -1,0 +1,680 @@
+{
+  "status": "PROPOSAL_ONLY_NOT_AUTHORIZED_NOT_EXECUTED",
+  "release": "edc2b33f3c6a5fc1aba0eabfcf91429aacb9a005",
+  "target": "Pixel-Store / main / neondb",
+  "preconditions": [
+    "Fresh recovery point and owner authorization of this exact manifest",
+    "Confirm deployed SHA and flags",
+    "Admin allowlisted session in an isolated secure environment; no secrets or cookies in chat",
+    "Re-read current versions, prices, media ownership and existing records before writes; stop on conflict",
+    "Confirm final upload and actual image delivery before activation"
+  ],
+  "sources": [
+    {
+      "id": "abstract",
+      "localPath": "data/prelaunch-assets/temporary-abstract-circuits.png",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "provenance": "Original AI-generated temporary illustration; no product-specific factual claim",
+      "mimeType": "image/png"
+    },
+    {
+      "id": "banner",
+      "localPath": "data/prelaunch-assets/temporary-technology-illustration.png",
+      "sha256": "5f742d4d13694c3749a40da059f1e4d374106a6b9d6a5949a909313c024e76a7",
+      "provenance": "Original AI-generated temporary illustration; no product-specific factual claim",
+      "mimeType": "image/png"
+    }
+  ],
+  "uploads": [
+    {
+      "purpose": "product:rog-strix-g16",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "354076c6-e986-466e-a92d-e1ced7a715e9",
+      "cloudPublicId": "pixel-store/prelaunch/354076c6-e986-466e-a92d-e1ced7a715e9",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "product:gpro-superlight-2",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "bd0aeb67-c5ed-4686-aa8e-9bacc7fa551a",
+      "cloudPublicId": "pixel-store/prelaunch/bd0aeb67-c5ed-4686-aa8e-9bacc7fa551a",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "product:redragon-k617",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "9335394a-1f2f-44df-9133-404d1c84ca34",
+      "cloudPublicId": "pixel-store/prelaunch/9335394a-1f2f-44df-9133-404d1c84ca34",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "product:kingston-kc3000-1tb",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "78fbb33e-121a-4219-ae29-f905b9bf26a4",
+      "cloudPublicId": "pixel-store/prelaunch/78fbb33e-121a-4219-ae29-f905b9bf26a4",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "product:anker-100w-gan",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "4109af6c-3056-42d8-ba81-8d1e1de7024f",
+      "cloudPublicId": "pixel-store/prelaunch/4109af6c-3056-42d8-ba81-8d1e1de7024f",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "demo-cover:a",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "b3e183ef-ccd0-4cae-b7be-e8a49a96c133",
+      "cloudPublicId": "pixel-store/prelaunch/b3e183ef-ccd0-4cae-b7be-e8a49a96c133",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "demo-cover:b",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "b58b996f-5863-492c-a6f0-41e116fdcb3b",
+      "cloudPublicId": "pixel-store/prelaunch/b58b996f-5863-492c-a6f0-41e116fdcb3b",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "demo-cover:c",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "bd44e62f-9683-4018-97df-9ff74c564a03",
+      "cloudPublicId": "pixel-store/prelaunch/bd44e62f-9683-4018-97df-9ff74c564a03",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "demo-variant-override:a",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "c4f70dba-443c-43e4-9aad-db1ed4a63b67",
+      "cloudPublicId": "pixel-store/prelaunch/c4f70dba-443c-43e4-9aad-db1ed4a63b67",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "category:accessories",
+      "source": "abstract",
+      "sha256": "a8abb5667534a40c744e152a698aec7080cf8e87b717351ca36d44ac910e0850",
+      "idempotencyKey": "72bfde7d-5623-444d-899c-6a5baa4c878c",
+      "cloudPublicId": "pixel-store/prelaunch/72bfde7d-5623-444d-899c-6a5baa4c878c",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "banner:hero-1",
+      "source": "banner",
+      "sha256": "5f742d4d13694c3749a40da059f1e4d374106a6b9d6a5949a909313c024e76a7",
+      "idempotencyKey": "87a5b31b-e4ea-416d-8252-9dcf6f7ac982",
+      "cloudPublicId": "pixel-store/prelaunch/87a5b31b-e4ea-416d-8252-9dcf6f7ac982",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "banner:hero-2",
+      "source": "banner",
+      "sha256": "5f742d4d13694c3749a40da059f1e4d374106a6b9d6a5949a909313c024e76a7",
+      "idempotencyKey": "388cfa15-31df-44c8-b649-b84a80895bc8",
+      "cloudPublicId": "pixel-store/prelaunch/388cfa15-31df-44c8-b649-b84a80895bc8",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "banner:hero-3",
+      "source": "banner",
+      "sha256": "5f742d4d13694c3749a40da059f1e4d374106a6b9d6a5949a909313c024e76a7",
+      "idempotencyKey": "7bfdb714-5c97-4627-90ae-8e7e50ff5854",
+      "cloudPublicId": "pixel-store/prelaunch/7bfdb714-5c97-4627-90ae-8e7e50ff5854",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "banner:promo-1",
+      "source": "banner",
+      "sha256": "5f742d4d13694c3749a40da059f1e4d374106a6b9d6a5949a909313c024e76a7",
+      "idempotencyKey": "80ff44cf-4b27-44fa-bee6-2e275d1b6387",
+      "cloudPublicId": "pixel-store/prelaunch/80ff44cf-4b27-44fa-bee6-2e275d1b6387",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    },
+    {
+      "purpose": "banner:promo-2",
+      "source": "banner",
+      "sha256": "5f742d4d13694c3749a40da059f1e4d374106a6b9d6a5949a909313c024e76a7",
+      "idempotencyKey": "c06b6be8-bbac-4c2b-a873-4749dae60154",
+      "cloudPublicId": "pixel-store/prelaunch/c06b6be8-bbac-4c2b-a873-4749dae60154",
+      "method": "POST /api/admin/media",
+      "mimeType": "image/png"
+    }
+  ],
+  "brand": {
+    "operation": "POST /api/admin/taxonomy/brands",
+    "payload": {
+      "slug": "pixel-prelaunch-demo",
+      "name": "Pixel Pre-launch Demo",
+      "isActive": true
+    },
+    "visibility": "Brand appears publicly; explicitly labelled as temporary. Verify absence before create."
+  },
+  "existingProducts": [
+    {
+      "slug": "rog-strix-g16",
+      "id": "f319c223-c377-4547-a363-3bcef075c4f5",
+      "observedPriceUsdCents": 149000,
+      "observedAvailability": "IN_STOCK",
+      "operation": "PATCH /api/admin/products",
+      "patch": {
+        "id": "f319c223-c377-4547-a363-3bcef075c4f5",
+        "expectedUpdatedAt": "2026-11-20T15:02:53.594Z",
+        "galleryConfiguration": {
+          "items": [
+            {
+              "mediaId": "354076c6-e986-466e-a92d-e1ced7a715e9",
+              "altAr": "صورة توضيحية مؤقتة، ليست صورة المنتج",
+              "altEn": "Temporary illustration, not a product photograph"
+            }
+          ]
+        },
+        "attributeConfiguration": {
+          "createMissing": true,
+          "items": [
+            {
+              "nameAr": "كرت الشاشة",
+              "nameEn": "Graphics",
+              "valueAr": "NVIDIA RTX 4070 8GB GDDR6 (140W)",
+              "valueEn": "NVIDIA RTX 4070 8GB GDDR6 (140W)",
+              "sortOrder": 0
+            }
+          ]
+        }
+      },
+      "policy": "Keep existing price, stock, product fields, variants and legacy specifications unchanged. Re-read version and image ownership before execution.",
+      "attributeSource": "Current public legacy specs; merchant/manufacturer accuracy has not been independently verified."
+    },
+    {
+      "slug": "gpro-superlight-2",
+      "id": "72d83588-b7e2-428b-882d-d8f77ddbd54e",
+      "observedPriceUsdCents": 15500,
+      "observedAvailability": "IN_STOCK",
+      "operation": "PATCH /api/admin/products",
+      "patch": {
+        "id": "72d83588-b7e2-428b-882d-d8f77ddbd54e",
+        "expectedUpdatedAt": "2026-11-20T15:03:11.483Z",
+        "galleryConfiguration": {
+          "items": [
+            {
+              "mediaId": "bd0aeb67-c5ed-4686-aa8e-9bacc7fa551a",
+              "altAr": "صورة توضيحية مؤقتة، ليست صورة المنتج",
+              "altEn": "Temporary illustration, not a product photograph"
+            }
+          ]
+        },
+        "attributeConfiguration": {
+          "createMissing": true,
+          "items": [
+            {
+              "nameAr": "الوزن",
+              "nameEn": "Weight",
+              "valueAr": "60 غرام فائق الخفة",
+              "valueEn": "60g Ultra-Lightweight",
+              "sortOrder": 0
+            }
+          ]
+        }
+      },
+      "policy": "Keep existing price, stock, product fields, variants and legacy specifications unchanged. Re-read version and image ownership before execution.",
+      "attributeSource": "Current public legacy specs; merchant/manufacturer accuracy has not been independently verified."
+    },
+    {
+      "slug": "redragon-k617",
+      "id": "31c0b080-0217-4c68-84b0-baa1dd153ff5",
+      "observedPriceUsdCents": 3800,
+      "observedAvailability": "IN_STOCK",
+      "operation": "PATCH /api/admin/products",
+      "patch": {
+        "id": "31c0b080-0217-4c68-84b0-baa1dd153ff5",
+        "expectedUpdatedAt": "2026-11-20T15:03:02.924Z",
+        "galleryConfiguration": {
+          "items": [
+            {
+              "mediaId": "9335394a-1f2f-44df-9133-404d1c84ca34",
+              "altAr": "صورة توضيحية مؤقتة، ليست صورة المنتج",
+              "altEn": "Temporary illustration, not a product photograph"
+            }
+          ]
+        },
+        "attributeConfiguration": {
+          "createMissing": true,
+          "items": [
+            {
+              "nameAr": "نوع السويتش",
+              "nameEn": "Switch Type",
+              "valueAr": "Red Linear Hot-Swappable",
+              "valueEn": "Red Linear Hot-Swappable",
+              "sortOrder": 0
+            }
+          ]
+        }
+      },
+      "policy": "Keep existing price, stock, product fields, variants and legacy specifications unchanged. Re-read version and image ownership before execution.",
+      "attributeSource": "Current public legacy specs; merchant/manufacturer accuracy has not been independently verified."
+    },
+    {
+      "slug": "kingston-kc3000-1tb",
+      "id": "10847a0d-a934-4ad3-a794-f37bb6c946a3",
+      "observedPriceUsdCents": 8800,
+      "observedAvailability": "IN_STOCK",
+      "operation": "PATCH /api/admin/products",
+      "patch": {
+        "id": "10847a0d-a934-4ad3-a794-f37bb6c946a3",
+        "expectedUpdatedAt": "2026-11-20T15:03:27.489Z",
+        "galleryConfiguration": {
+          "items": [
+            {
+              "mediaId": "78fbb33e-121a-4219-ae29-f905b9bf26a4",
+              "altAr": "صورة توضيحية مؤقتة، ليست صورة المنتج",
+              "altEn": "Temporary illustration, not a product photograph"
+            }
+          ]
+        },
+        "attributeConfiguration": {
+          "createMissing": true,
+          "items": [
+            {
+              "nameAr": "سرعة القراءة",
+              "nameEn": "Sequential Read",
+              "valueAr": "7,000 MB/s",
+              "valueEn": "7,000 MB/s",
+              "sortOrder": 0
+            }
+          ]
+        }
+      },
+      "policy": "Keep existing price, stock, product fields, variants and legacy specifications unchanged. Re-read version and image ownership before execution.",
+      "attributeSource": "Current public legacy specs; merchant/manufacturer accuracy has not been independently verified."
+    },
+    {
+      "slug": "anker-100w-gan",
+      "id": "06bbd4a1-842f-4b6b-8fe5-ebfd682db753",
+      "observedPriceUsdCents": 5800,
+      "observedAvailability": "IN_STOCK",
+      "operation": "PATCH /api/admin/products",
+      "patch": {
+        "id": "06bbd4a1-842f-4b6b-8fe5-ebfd682db753",
+        "expectedUpdatedAt": "2026-11-20T15:03:32.182Z",
+        "galleryConfiguration": {
+          "items": [
+            {
+              "mediaId": "4109af6c-3056-42d8-ba81-8d1e1de7024f",
+              "altAr": "صورة توضيحية مؤقتة، ليست صورة المنتج",
+              "altEn": "Temporary illustration, not a product photograph"
+            }
+          ]
+        },
+        "attributeConfiguration": {
+          "createMissing": true,
+          "items": [
+            {
+              "nameAr": "الاستطاعة القصوى",
+              "nameEn": "Max Output",
+              "valueAr": "100W Power Delivery 3.0",
+              "valueEn": "100W Power Delivery 3.0",
+              "sortOrder": 0
+            }
+          ]
+        }
+      },
+      "policy": "Keep existing price, stock, product fields, variants and legacy specifications unchanged. Re-read version and image ownership before execution.",
+      "attributeSource": "Current public legacy specs; merchant/manufacturer accuracy has not been independently verified."
+    }
+  ],
+  "variantFamilies": [
+    {
+      "operation": "POST /api/admin/products",
+      "payload": {
+        "sku": "PXL-PRELAUNCH-DEMO-A",
+        "slug": "pixel-prelaunch-demo-family-a",
+        "nameAr": "عائلة اختبار مؤقتة A — ليست منتجاً تجارياً",
+        "nameEn": "Temporary test family A — not a commercial product",
+        "descriptionAr": "بيانات اختبار مؤقتة للتحقق من واجهة المتجر، لا تمثل عرض بيع حقيقي.",
+        "descriptionEn": "Temporary integration-test data; not an actual product for sale.",
+        "priceUsdCents": 2000,
+        "categoryId": "fabe6575-79ff-42da-b3dc-cdb2047ab509",
+        "brandId": "$brand.id",
+        "variantConfiguration": {
+          "enabled": true,
+          "axisName": "خيار تجريبي",
+          "variants": [
+            {
+              "value": "أ",
+              "priceUsdCents": 2000,
+              "stockStatus": "IN_STOCK",
+              "sortOrder": 0,
+              "isActive": true
+            },
+            {
+              "value": "ب",
+              "priceUsdCents": 2500,
+              "stockStatus": "ON_REQUEST",
+              "sortOrder": 1,
+              "isActive": true
+            },
+            {
+              "value": "ج",
+              "priceUsdCents": 3000,
+              "stockStatus": "OUT_OF_STOCK",
+              "sortOrder": 2,
+              "isActive": true
+            }
+          ]
+        }
+      },
+      "createsHidden": true,
+      "coverMediaId": "b3e183ef-ccd0-4cae-b7be-e8a49a96c133",
+      "variantOverrideMediaId": "c4f70dba-443c-43e4-9aad-db1ed4a63b67",
+      "publishAfter": "Verify gallery, variants, attributes and PIXEL_STORE_VARIANT_PUBLICATION, then PATCH isActive:true with current expectedUpdatedAt; retain as clearly labelled temporary data."
+    },
+    {
+      "operation": "POST /api/admin/products",
+      "payload": {
+        "sku": "PXL-PRELAUNCH-DEMO-B",
+        "slug": "pixel-prelaunch-demo-family-b",
+        "nameAr": "عائلة اختبار مؤقتة B — ليست منتجاً تجارياً",
+        "nameEn": "Temporary test family B — not a commercial product",
+        "descriptionAr": "بيانات اختبار مؤقتة للتحقق من واجهة المتجر، لا تمثل عرض بيع حقيقي.",
+        "descriptionEn": "Temporary integration-test data; not an actual product for sale.",
+        "priceUsdCents": 3000,
+        "categoryId": "fabe6575-79ff-42da-b3dc-cdb2047ab509",
+        "brandId": "$brand.id",
+        "variantConfiguration": {
+          "enabled": true,
+          "axisName": "خيار تجريبي",
+          "variants": [
+            {
+              "value": "أ",
+              "priceUsdCents": 3000,
+              "stockStatus": "IN_STOCK",
+              "sortOrder": 0,
+              "isActive": true
+            },
+            {
+              "value": "ب",
+              "priceUsdCents": 3500,
+              "stockStatus": "ON_REQUEST",
+              "sortOrder": 1,
+              "isActive": true
+            },
+            {
+              "value": "ج",
+              "priceUsdCents": 4000,
+              "stockStatus": "OUT_OF_STOCK",
+              "sortOrder": 2,
+              "isActive": true
+            }
+          ]
+        }
+      },
+      "createsHidden": true,
+      "coverMediaId": "b58b996f-5863-492c-a6f0-41e116fdcb3b",
+      "variantOverrideMediaId": null,
+      "publishAfter": "Verify gallery, variants, attributes and PIXEL_STORE_VARIANT_PUBLICATION, then PATCH isActive:true with current expectedUpdatedAt; retain as clearly labelled temporary data."
+    },
+    {
+      "operation": "POST /api/admin/products",
+      "payload": {
+        "sku": "PXL-PRELAUNCH-DEMO-C",
+        "slug": "pixel-prelaunch-demo-family-c",
+        "nameAr": "عائلة اختبار مؤقتة C — ليست منتجاً تجارياً",
+        "nameEn": "Temporary test family C — not a commercial product",
+        "descriptionAr": "بيانات اختبار مؤقتة للتحقق من واجهة المتجر، لا تمثل عرض بيع حقيقي.",
+        "descriptionEn": "Temporary integration-test data; not an actual product for sale.",
+        "priceUsdCents": 4000,
+        "categoryId": "fabe6575-79ff-42da-b3dc-cdb2047ab509",
+        "brandId": "$brand.id",
+        "variantConfiguration": {
+          "enabled": true,
+          "axisName": "خيار تجريبي",
+          "variants": [
+            {
+              "value": "أ",
+              "priceUsdCents": 4000,
+              "stockStatus": "IN_STOCK",
+              "sortOrder": 0,
+              "isActive": true
+            },
+            {
+              "value": "ب",
+              "priceUsdCents": 4500,
+              "stockStatus": "ON_REQUEST",
+              "sortOrder": 1,
+              "isActive": true
+            },
+            {
+              "value": "ج",
+              "priceUsdCents": 5000,
+              "stockStatus": "OUT_OF_STOCK",
+              "sortOrder": 2,
+              "isActive": true
+            }
+          ]
+        }
+      },
+      "createsHidden": true,
+      "coverMediaId": "bd44e62f-9683-4018-97df-9ff74c564a03",
+      "variantOverrideMediaId": null,
+      "publishAfter": "Verify gallery, variants, attributes and PIXEL_STORE_VARIANT_PUBLICATION, then PATCH isActive:true with current expectedUpdatedAt; retain as clearly labelled temporary data."
+    }
+  ],
+  "offers": [
+    {
+      "key": "active-keyboard",
+      "productSlug": "redragon-k617",
+      "operation": "POST /api/admin/offers",
+      "payload": {
+        "productId": "31c0b080-0217-4c68-84b0-baa1dd153ff5",
+        "titleAr": "عرض اختبار مؤقت — ليس سعراً تجارياً نهائياً",
+        "titleEn": "Temporary test offer — not a final commercial price",
+        "priceUsdCents": 3500,
+        "startsAt": "2026-12-25T00:00:00Z",
+        "endsAt": "2027-01-24T00:00:00Z",
+        "isEnabled": true
+      }
+    },
+    {
+      "key": "active-storage",
+      "productSlug": "kingston-kc3000-1tb",
+      "operation": "POST /api/admin/offers",
+      "payload": {
+        "productId": "10847a0d-a934-4ad3-a794-f37bb6c946a3",
+        "titleAr": "عرض اختبار مؤقت — ليس سعراً تجارياً نهائياً",
+        "titleEn": "Temporary test offer — not a final commercial price",
+        "priceUsdCents": 8200,
+        "startsAt": "2026-12-25T00:00:00Z",
+        "endsAt": "2027-01-24T00:00:00Z",
+        "isEnabled": true
+      }
+    },
+    {
+      "key": "expired-charger",
+      "productSlug": "anker-100w-gan",
+      "operation": "POST /api/admin/offers",
+      "payload": {
+        "productId": "06bbd4a1-842f-4b6b-8fe5-ebfd682db753",
+        "titleAr": "عرض اختبار مؤقت — ليس سعراً تجارياً نهائياً",
+        "titleEn": "Temporary test offer — not a final commercial price",
+        "priceUsdCents": 5500,
+        "startsAt": "2026-12-01T00:00:00Z",
+        "endsAt": "2026-12-20T00:00:00Z",
+        "isEnabled": true
+      }
+    },
+    {
+      "key": "scheduled-mouse",
+      "productSlug": "gpro-superlight-2",
+      "operation": "POST /api/admin/offers",
+      "payload": {
+        "productId": "72d83588-b7e2-428b-882d-d8f77ddbd54e",
+        "titleAr": "عرض اختبار مؤقت — ليس سعراً تجارياً نهائياً",
+        "titleEn": "Temporary test offer — not a final commercial price",
+        "priceUsdCents": 15000,
+        "startsAt": "2027-01-25T00:00:00Z",
+        "endsAt": "2027-02-24T00:00:00Z",
+        "isEnabled": true
+      }
+    }
+  ],
+  "banners": [
+    {
+      "key": "hero-1",
+      "operation": "POST /api/admin/banners",
+      "payload": {
+        "kind": "HERO",
+        "titleAr": "محتوى تجريبي مؤقت 1",
+        "titleEn": "Temporary test content 1",
+        "subtitleAr": "صورة توضيحية لغرض الاختبار",
+        "subtitleEn": "Illustration for integration testing",
+        "destinationUrl": "/catalog",
+        "isActive": false,
+        "sortOrder": 0,
+        "mediaId": "87a5b31b-e4ea-416d-8252-9dcf6f7ac982"
+      },
+      "activation": "PATCH isActive:true after review using returned id and current expectedUpdatedAt"
+    },
+    {
+      "key": "hero-2",
+      "operation": "POST /api/admin/banners",
+      "payload": {
+        "kind": "HERO",
+        "titleAr": "محتوى تجريبي مؤقت 2",
+        "titleEn": "Temporary test content 2",
+        "subtitleAr": "صورة توضيحية لغرض الاختبار",
+        "subtitleEn": "Illustration for integration testing",
+        "destinationUrl": "/services",
+        "isActive": false,
+        "sortOrder": 1,
+        "mediaId": "388cfa15-31df-44c8-b649-b84a80895bc8"
+      },
+      "activation": "PATCH isActive:true after review using returned id and current expectedUpdatedAt"
+    },
+    {
+      "key": "hero-3",
+      "operation": "POST /api/admin/banners",
+      "payload": {
+        "kind": "HERO",
+        "titleAr": "محتوى تجريبي مؤقت 3",
+        "titleEn": "Temporary test content 3",
+        "subtitleAr": "صورة توضيحية لغرض الاختبار",
+        "subtitleEn": "Illustration for integration testing",
+        "destinationUrl": "/catalog",
+        "isActive": false,
+        "sortOrder": 2,
+        "mediaId": "7bfdb714-5c97-4627-90ae-8e7e50ff5854"
+      },
+      "activation": "PATCH isActive:true after review using returned id and current expectedUpdatedAt"
+    },
+    {
+      "key": "promo-1",
+      "operation": "POST /api/admin/banners",
+      "payload": {
+        "kind": "PROMO",
+        "titleAr": "محتوى تجريبي مؤقت 4",
+        "titleEn": "Temporary test content 4",
+        "subtitleAr": "صورة توضيحية لغرض الاختبار",
+        "subtitleEn": "Illustration for integration testing",
+        "destinationUrl": "/services",
+        "isActive": false,
+        "sortOrder": 0,
+        "mediaId": "80ff44cf-4b27-44fa-bee6-2e275d1b6387"
+      },
+      "activation": "PATCH isActive:true after review using returned id and current expectedUpdatedAt"
+    },
+    {
+      "key": "promo-2",
+      "operation": "POST /api/admin/banners",
+      "payload": {
+        "kind": "PROMO",
+        "titleAr": "محتوى تجريبي مؤقت 5",
+        "titleEn": "Temporary test content 5",
+        "subtitleAr": "صورة توضيحية لغرض الاختبار",
+        "subtitleEn": "Illustration for integration testing",
+        "destinationUrl": "/catalog",
+        "isActive": false,
+        "sortOrder": 1,
+        "mediaId": "c06b6be8-bbac-4c2b-a873-4749dae60154"
+      },
+      "activation": "PATCH isActive:true after review using returned id and current expectedUpdatedAt"
+    }
+  ],
+  "category": {
+    "operation": "PATCH /api/admin/taxonomy/categories",
+    "id": "fabe6575-79ff-42da-b3dc-cdb2047ab509",
+    "slug": "accessories",
+    "expectedUpdatedAt": "2026-11-20T15:02:31.621Z",
+    "mediaId": "72bfde7d-5623-444d-899c-6a5baa4c878c",
+    "priorImageUrl": null,
+    "policy": "Stop if image changed; preserve other fields."
+  },
+  "services": {
+    "operation": "no write",
+    "slugs": [
+      "cooling-solutions",
+      "hardware-maintenance",
+      "security-cameras"
+    ],
+    "existingImages": 15,
+    "limitation": "Five images per service already exist; replacement would remove associations. Preserve all until separately reviewed."
+  },
+  "settings": {
+    "operation": "no write",
+    "id": "00000000-0000-4000-8000-000000000001",
+    "observedUsdToSypRate": 12500,
+    "policy": "Read and validate only; do not invent or change contact details or rate."
+  },
+  "acceptance": {
+    "recordMarker": "PRELAUNCH TEST - DO NOT CONTACT",
+    "simple": {
+      "slug": "redragon-k617",
+      "syntheticPhone": "+999000000001",
+      "maxPosts": 11,
+      "expected": "1 success, up to 9 duplicate responses and one 429; verify active-offer price first",
+      "expectedUsdCents": 3500,
+      "expectedSypAtObservedRate": "437500",
+      "timing": "All duplicate attempts must stay within 45 seconds of the first; stop if the window expires. Never contact the synthetic number."
+    },
+    "variant": {
+      "slug": "pixel-prelaunch-demo-family-a",
+      "value": "أ",
+      "syntheticPhone": "+999000000002",
+      "maxPosts": 2,
+      "expected": "at most two concurrent posts; one success and one duplicate; verify current variant and snapshot",
+      "expectedUsdCents": 2000,
+      "expectedSypAtObservedRate": "250000",
+      "timing": "Use exactly two bounded concurrent requests within the duplicate window. Never contact the synthetic number."
+    },
+    "adminFollowup": "Read the two identified synthetic requests only; mark CANCELLED with test note using current expectedUpdatedAt. Do not contact. Retain records; no deletion is authorized.",
+    "recordLimit": 2,
+    "automaticCleanup": "none; owner-approved separate cleanup procedure required",
+    "readiness": "Verify rate 12500, active offer and live variant identity before sending; recalculate or stop if changed."
+  },
+  "preservation": [
+    "Do not delete or reset existing records.",
+    "Do not overwrite existing product price, availability, legacy specifications or service galleries.",
+    "On conflict, unexpected existing IDs, altered version, uncertain upload, unverified flag or mismatch: stop and inspect; do not blindly retry.",
+    "Capture created IDs and request correlation IDs securely; never log credentials, cookies or customer data."
+  ]
+}
