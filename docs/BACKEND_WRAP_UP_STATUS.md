@@ -50,3 +50,5 @@ Latest checkpoint: both migrations were subsequently applied successfully and `/
 The owner has since confirmed the Vercel Cloudinary variables and publication flag are configured and will operate protected Admin steps personally. The actual runtime effect and authenticated flow still need verification; no data/media mutations have occurred.
 
 The production catalog query also passed a real local PostgreSQL RepeatableRead regression with a concurrent variant-price change. The documented 10,000-family limit has mock coverage only; no large production or local load test was performed.
+
+An owner-operated isolated Playwright session checker and manual Admin procedure are prepared. The checker performs no mutations; the complete approved manifest is not yet automated and no owner login or production content acceptance has occurred. A security override patch exists for review only, with no project dependency change. The owner-operated local restore procedure is documented; the prior local restore attempt remains blocked by policy and unverified. No final frontend handoff or commercial-launch approval is claimed.

@@ -6,7 +6,16 @@ The approved input is `data/prelaunch-live-acceptance-proposal.json`, SHA-256 `b
 
 ## Security and stop conditions
 
-The backend only permits Admin mutations with an allowlisted authenticated Better Auth session **and** an allowed browser Origin. Its policy explicitly excludes server-to-server mutations using browser cookies. A local command-line runner would have to manufacture a browser Origin; do not do this, transfer cookies, send passwords to chat, or use a personal browser profile. If the deployed Admin interface cannot perform a listed operation, stop that operation; do not assume a control exists or bypass the policy. An independently controlled, ephemeral Admin browser environment must enforce the real Origin and retain its session only for the operator's session. The assistant has no access to such an environment.
+The backend only permits Admin mutations with an allowlisted authenticated Better Auth session **and** an allowed browser Origin. Its policy explicitly excludes server-to-server mutations using browser cookies. A local command-line HTTP runner would have to manufacture a browser Origin; do not do this, transfer cookies, send passwords to chat, or use a personal browser profile. If the deployed Admin interface cannot perform a listed operation, stop that operation; do not assume a control exists or bypass the policy.
+
+`scripts/owner-admin-session.mjs` is an owner-operated **read-only session-check runner**, not an automatic manifest executor. It opens a fresh non-persistent Playwright-managed Firefox context, lets the owner enter credentials in the real Admin UI, and checks the protected product GET from the browser's real origin. The assistant does not operate the browser. It does not export cookies, save storage state, record network traffic, enable tracing or perform any mutation. It leaves that isolated browser open while the owner follows the manual steps, then closes it. The Playwright tools are installed separately under the local user's `PixelStore/owner-playwright-tools`; no project dependency was changed. The following command is run by the owner, not by the assistant:
+
+```powershell
+Set-Location -LiteralPath 'D:\Work\Projects\pixel-store-api2'
+node scripts/owner-admin-session.mjs
+```
+
+The runner validates the approved manifest and the two locally retained image hashes first. The planned 15 uploads and data mutations are **not automated** by this runner. If the UI lacks an approved operation, stop and report it; do not forge a header, copy the session or assume an alternate API authorization exists.
 
 Before any write, verify the active release and exact Neon project/branch/database, the successful eight-migration history, the proposal and asset hashes, all five observed product versions/prices/stock values, empty conflicting slugs, the five banner limits, current offer dates and rate, and a fresh recovery point. The owner confirmed the three Cloudinary variables and `PIXEL_STORE_VARIANT_PUBLICATION=enabled` are configured in Vercel Production; this has not been independently checked and effective runtime publication is not yet confirmed. Verify that these settings apply to the active deployment without disclosing values. A recent verified backup does not prove restoration works. Stop on a mismatch, stale version, unverified runtime setting, missing suitable recovery point, or incomplete Admin UI support.
 
