@@ -1,12 +1,16 @@
-# Controlled inquiry acceptance — not executed
+# Controlled inquiry acceptance — completed
 
-This is a safety plan, not evidence of a write. Before execution independently verify the exact Neon project/branch/database and a currently available recovery point, deployed release, public product/variant visibility and actual settings. The owner approved controlled pre-launch acceptance, not uncontrolled load or unrelated changes.
+On 2026-12-26 the owner operated `owner-final-acceptance.mjs` in a nonpersistent isolated Firefox context. The reviewed manifest's limit was 13 public inquiry POSTs and at most two clearly marked synthetic records; both limits were met. No credentials, cookies, tokens or real customer information were recorded.
 
-1. Select a real public, requestable variant family from a fresh GET /api/catalog and GET /api/products/{slug}; record its productId, variantId, axis/value, USD cents, and whether another active offer applies. No public variant family was observed on 2026-12-24, so the exact test product and variant cannot yet be recorded. Stop until one exists.
-2. Proposed explicitly synthetic name: `اختبار تكامل - لا تتواصل`; proposed non-routable synthetic contact: `+999000000001` (test-only; verify country-code status before use). Note: `PRELAUNCH TEST - retain for reconciliation`. Never contact it.
-3. Read live settings and calculate expected immutable USD cents, SYP and rate from the selected variant and current `usdToSypRate`; conversion uses `(cents * rate + 50) / 100` with integer division. Record exact expected values and axis/value before POST; variant offers are disallowed.
-4. Permit only a single POST /api/customer-interest using the documented request body; expected success is HTTP 201 (confirm the current deployed contract immediately before use). A repeat within the 45-second duplicate window should return 409 DUPLICATE_REQUEST. Bound concurrency testing to at most two explicit submissions, with owner-observed request IDs, and only after confirming database-backed safeguards; existing RepeatableRead lookup does not itself prove distributed duplicate prevention. No load testing. No database-backed general rate limiter was established by the current implementation.
-5. Verify the stored record with read-only authorized Admin GET /api/admin/customer-requests or verified read-only SQL; record the actual database request ID, snapshots and status without logging personal data. The public correlation requestId is not a database record ID. No valid Admin session or independent database access is currently available, so this verification is blocked.
-6. Retain marked test records until the owner separately chooses an authorized cleanup method; do not delete or modify unrelated records. Capture timestamps, correlation IDs and the exact created record IDs in a secure operator log.
+| Check | Observed result |
+| --- | --- |
+| Authenticated Admin request GET | HTTP 200 from the genuine Admin origin |
+| Existing managed-media idempotency replay | HTTP 200; no new Cloudinary upload |
+| Two concurrent variant requests | One HTTP 201 and one HTTP 409 `DUPLICATE_REQUEST` |
+| Simple product and duplicate/rate limit | One HTTP 201, nine HTTP 409 duplicates and one HTTP 429 `RATE_LIMITED` |
+| Admin status/note updates | Two HTTP 200 PATCH responses; both marked records CANCELLED |
+| Snapshot verification | Simple: 3500 USD cents, rate 12500, `437500` SYP, null variant. Variant: 2000 cents, rate 12500, `250000` SYP, approved ID/axis/value |
 
-Do not execute until all preconditions, exact product/variant, price/rate, expected response, target/backup and read-only verification access are confirmed. Nothing has been submitted.
+The runner verified the snapshots through authenticated Admin DTOs, then read-only Neon aggregate checks confirmed exactly two marked records, both CANCELLED, with one matching simple snapshot and one matching variant snapshot. The two records are retained and must never be contacted or deleted without separate authorization. No fresh authenticated provider upload was performed; replay acceptance must not be represented as one. The guard limits normalized phone, so changing phone numbers remains an abuse limitation.
+
+The sanitized execution receipt is outside Git in the owner's LocalAppData; it records statuses and phases, not response bodies, session material or customer details. The pre-acceptance custom PostgreSQL backup passed SHA-256 and archive listing; restoration has not been tested.
