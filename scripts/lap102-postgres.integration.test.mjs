@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.ts';
+import { normalizeAttributeIdentity } from '../src/lib/product-attributes.ts';
 import { compileLap102 } from './lap102-plan.mjs';
 import { inspectLap102, inspectMedia, isComplete } from './lap102-preflight.mjs';
 import { applyLap102Content, ensureLap102Media, verifyReadyLap102Media } from './lap102-apply.mjs';
@@ -39,6 +40,11 @@ test('approved exact scope uses production cores, preserves records, rolls back 
     assert.equal(calls, 0); assert.equal(await db.managedMedia.count(), 0);
     const uploaded = await ensureLap102Media(db, plan, config, transport, async () => true);
     assert.equal(uploaded.length, 15); assert.equal(calls, 15); assert.equal(await db.managedMedia.count({ where: { status: 'READY' } }), 15);
+    await assert.rejects(db.$transaction(async (tx) => { await tx.managedMedia.update({ where: { id: plan.uploads[0].idempotencyKey }, data: { status: 'PENDING' } }); return inspectLap102(tx, plan); }), /Media is conflicting, pending/u);
+    assert.equal(await db.managedMedia.count({ where: { status: 'READY' } }), 15);
+    const firstAttribute = plan.existing[0].patch.attributeConfiguration.items[0];
+    await assert.rejects(db.$transaction(async (tx) => { await tx.attributeDefinition.create({ data: { normalizedName: normalizeAttributeIdentity(firstAttribute.nameAr), nameAr: firstAttribute.nameAr } }); return inspectLap102(tx, plan); }), /Attribute definition already exists/u);
+    assert.equal(await db.attributeDefinition.count(), 0);
     const replayed = await ensureLap102Media(db, plan, config, transport, async () => true);
     assert.equal(calls, 15); assert.ok(replayed.every((item) => item.replayed));
     const ready = await db.$transaction((tx) => inspectLap102(tx, plan));
@@ -64,7 +70,7 @@ test('approved exact scope uses production cores, preserves records, rolls back 
         if (property !== 'product') return Reflect.get(object, property, receiver);
         return new Proxy(object.product, { get(delegate, method, inner) {
           const fn = Reflect.get(delegate, method, inner);
-          if (method !== 'findUnique') return fn;
+          if (method !== 'findMany') return fn;
           return async (...args) => {
             const promise = fn.apply(delegate, args);
             if (slowStage === 'final-verification' && !delayed) { delayed = true; promise.catch(() => {}); await new Promise((resolve) => setTimeout(resolve, 9000)); }

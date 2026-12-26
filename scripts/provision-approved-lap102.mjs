@@ -9,9 +9,10 @@ import { APPROVED_DIGEST, EXPECTED_RELEASE, TARGET, compileLap102, sha256 } from
 import { inspectLap102 } from './lap102-preflight.mjs';
 import { applyLap102Content, ensureLap102Media, verifyReadyLap102Media } from './lap102-apply.mjs';
 import { sanitizedFailure, traceTransaction } from './lap102-diagnostics.mjs';
+import { createQueryProfiler } from './lap102-profiling.mjs';
 
 const migrations = ['20261114000000_init_pixel_store', '20261122000000_remove_legacy_account_issuer', '20261214000000_add_product_variants', '20261214010000_add_product_attributes', '20261214020000_simplify_product_entry', '20261214030000_add_customer_request_variant_snapshots', '20261224000000_add_managed_media', '20261224010000_add_inquiry_attempt_guard'];
-const filenames = ['scripts/provision-approved-lap102.mjs', 'scripts/lap102-plan.mjs', 'scripts/lap102-preflight.mjs', 'scripts/lap102-apply.mjs', 'scripts/lap102-diagnostics.mjs', 'src/lib/admin-product-contract.ts', 'src/lib/admin-offer-contract.ts', 'src/lib/admin-banner-contract.ts', 'src/lib/admin-taxonomy-contract.ts', 'src/lib/data/admin-product-mutation-core.ts', 'src/lib/data/admin-product-contract.ts', 'src/lib/data/admin-offer-core.ts', 'src/lib/product-attributes.ts', 'src/lib/product-variants.ts', 'src/lib/product-sku.ts', 'src/lib/variant-public-release.ts', 'src/lib/media-upload-core.ts', 'prisma/schema.prisma', 'prisma.config.ts', 'package.json', 'package-lock.json', ...migrations.map((name) => `prisma/migrations/${name}/migration.sql`)];
+const filenames = ['scripts/provision-approved-lap102.mjs', 'scripts/lap102-plan.mjs', 'scripts/lap102-preflight.mjs', 'scripts/lap102-apply.mjs', 'scripts/lap102-diagnostics.mjs', 'scripts/lap102-profiling.mjs', 'src/lib/admin-product-contract.ts', 'src/lib/admin-offer-contract.ts', 'src/lib/admin-banner-contract.ts', 'src/lib/admin-taxonomy-contract.ts', 'src/lib/data/admin-product-mutation-core.ts', 'src/lib/data/admin-product-contract.ts', 'src/lib/data/admin-offer-core.ts', 'src/lib/product-attributes.ts', 'src/lib/product-variants.ts', 'src/lib/product-sku.ts', 'src/lib/variant-public-release.ts', 'src/lib/media-upload-core.ts', 'prisma/schema.prisma', 'prisma.config.ts', 'package.json', 'package-lock.json', ...migrations.map((name) => `prisma/migrations/${name}/migration.sql`)];
 const args = new Map(process.argv.slice(2).map((arg) => { const i = arg.indexOf('='); return i < 0 ? [arg, ''] : [arg.slice(0, i), arg.slice(i + 1)]; }));
 const allowed = new Set(['--dry-run', '--apply', '--resume-content-only', '--method-authorization', '--approved-bundle', '--backup-receipt', '--attest-deployed-publication', '--attest-locked-dependencies', '--maintenance-confirmed', '--operator-label']);
 if ([...args.keys()].some((key) => !allowed.has(key)) || args.has('--apply') === args.has('--dry-run')) throw new Error('Specify exactly one of --dry-run or --apply with documented options.');
@@ -77,9 +78,12 @@ async function main() {
   if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname.split('.')[0] !== TARGET.endpoint || url.hostname.includes('-pooler') || decodeURIComponent(url.pathname.slice(1)) !== TARGET.database) throw new Error('Configured direct database target differs.');
   const config = mediaConfig(local);
   if (!config || config.cloudName !== 'eg8a5nuc') throw new Error('Cloudinary configuration is incomplete or mismatched.');
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: local.DATABASE_URL_UNPOOLED }) });
+  const profiler = createQueryProfiler();
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: local.DATABASE_URL_UNPOOLED }), log: [{ emit: 'event', level: 'query' }] });
+  db.$on('query', profiler.query);
   let receipt, receiptPath, contentCommitted = false;
   try {
+    profiler.setStage('read-only-preflight');
     const preview = await db.$transaction(async (tx) => {
       await tx.$executeRaw`SET TRANSACTION READ ONLY`;
       const mode = await tx.$queryRaw`SHOW transaction_read_only`;
@@ -102,16 +106,18 @@ async function main() {
     // Local operator attestation only; this does not modify Vercel settings.
     process.env.PIXEL_STORE_VARIANT_PUBLICATION = 'enabled';
     let stage = 'verify-target', operation = 'raw-query';
+    const transactionRequestedAt = performance.now();
+    let acquiredAt;
     let result;
     try {
-      result = await db.$transaction(async (tx) => { await verifyTarget(tx, sums); return applyLap102Content(traceTransaction(tx, (value) => { operation = value; }), plan, (value) => { stage = value; operation = 'unknown'; }); }, { isolationLevel: 'Serializable', maxWait: 15000, timeout: 120000 });
+      result = await db.$transaction(async (tx) => { acquiredAt = performance.now(); profiler.setStage(stage); await verifyTarget(tx, sums); return applyLap102Content(traceTransaction(tx, (value) => { operation = value; }), plan, (value) => { stage = value; operation = 'unknown'; profiler.setStage(value); }); }, { isolationLevel: 'Serializable', maxWait: 15000, timeout: 360000 });
     } catch (error) {
       const diagnostic = sanitizedFailure(error, stage, operation);
-      await record(diagnostic);
+      await record({ ...diagnostic, acquisitionMs: acquiredAt === undefined ? null : Math.round(acquiredAt - transactionRequestedAt), elapsedMs: Math.round(performance.now() - transactionRequestedAt), queries: profiler.snapshot(), stages: profiler.stageDurations() });
       console.error(JSON.stringify(diagnostic));
       throw error;
     }
-    contentCommitted = true; await record({ phase: 'content-transaction-finished', result });
+    contentCommitted = true; await record({ phase: 'content-transaction-finished', result, acquisitionMs: Math.round(acquiredAt - transactionRequestedAt), elapsedMs: Math.round(performance.now() - transactionRequestedAt), queries: profiler.snapshot(), stages: profiler.stageDurations() });
     console.log(JSON.stringify({ ...report, result, receiptPath }, null, 2));
   } catch (error) {
     if (receiptPath) console.error(contentCommitted ? 'Content transaction completed but receipt or later work failed; inspect before retry.' : 'Stopped; media or transaction outcome may require reconciliation. Do not retry blindly.');
