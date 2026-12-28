@@ -1,8 +1,21 @@
 # Backend MVP closure checkpoint
 
+Service image migration was completed on 2026-12-28: all 15 approved existing
+ManagedMedia assets were reused without new uploads, and only the public ID and
+URL of each existing ServiceImage association were updated. Original Cloudinary
+downloads matched all approved SHA-256 values; optimized delivery passed image
+decoding and visual-difference checks. Read-only verification confirmed the
+three public service DTOs, preserved image IDs, service associations, bilingual
+alt text and ordering; product and banner media matched prior public evidence.
+Admin and Customer browser rendering acceptance remains pending. The fresh
+pre-operation backup passed archive listing and checksum checks; restore remains
+untested. See `SERVICE_IMAGE_MIGRATION_PLAN.md` for details.
+
+Final pre-launch integration release: on 2026-12-27, the custom domain's `/api/version` reported `f42833ec64588a6a5d147d881fd910feaaf71123` from `VERCEL_GIT_COMMIT_SHA`. The published Customer guide matched the release source, used `/api/version` rather than a fixed SHA, and all four public links returned HTTP 200. Published OpenAPI and generated Postman matched the source with 33 operations each. LAP-98 was returned to Done after this live verification. This is pre-launch integration acceptance, not commercial launch approval; the open decisions below remain.
+
 On 2026-12-26, the deployed custom domain's `/api/version` reported `3aac5d78c763e7a0d5a36015e32cdd0285644aed` from `VERCEL_GIT_COMMIT_SHA`; independent Vercel control-plane metadata was not available in this verification. All eight migrations were applied before the release. The owner-authorized LAP-102 content transaction completed. Fresh public reads verified 27 products, three temporary variant families / nine options with unchanged IDs, five enriched products, two currently visible timed offers, five banners and 15 reachable Cloudinary images. Four timed offers exist in the prior provisioning evidence; inactive offers are not observable through the public endpoint. The approved illustrations and offers are pre-launch test content, not commercial photography or approved prices. See `LAP102_INTEGRATION_HANDOFF.md` for observed IDs and examples.
 
-The custom domain returned HTTP 200 for `/api/version`, `/api/health`, `/docs`, `/openapi.json`, `/postman-collection.json` and `/integration/customer`. Published OpenAPI 3.1 and Postman each contain 33 matching operations and exactly matched the release source; Swagger is configured read-only. The live customer handoff served by release `3aac5d7` still names the preceding commit and links to a relative document that returned 404. The local handoff corrects this and embeds public examples; that documentation correction is not deployed until an owner-controlled release.
+The custom domain returned HTTP 200 for `/api/version`, `/api/health`, `/docs`, `/openapi.json`, `/postman-collection.json` and `/integration/customer`. Published OpenAPI 3.1 and Postman each contain 33 matching operations and exactly matched the release source; Swagger is configured read-only. The customer handoff served by release `3aac5d7` named the preceding commit and linked to a relative document that returned 404; the subsequent `f42833e` release corrected both, as verified above.
 
 The deployed OpenAPI/Postman contract has 33 operations. No API contract change is included in this closure work. Customer reports 54/54 isolated tests, four live read-only scenarios, nine local inquiry/missing-rate scenarios and contract parity. The owner-operated isolated browser completed Admin acceptance on 2026-12-26: request GET 200, media idempotency replay 200 without a new upload, and two request cancellation/note PATCH operations 200 with snapshots preserved. This validates the protected replay path, not a fresh provider upload.
 

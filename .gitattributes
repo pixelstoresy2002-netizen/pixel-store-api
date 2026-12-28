@@ -1,0 +1,2 @@
+# Keep the owner-approved manifest's SHA-256 stable across checkouts.
+/data/service-image-migration-manifest.json text eol=lf
