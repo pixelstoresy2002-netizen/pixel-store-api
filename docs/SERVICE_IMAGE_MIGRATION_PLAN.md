@@ -1,4 +1,27 @@
-# Service image migration — paused
+# Service image migration — associations completed
+
+## Verified continuation — 2026-12-28
+
+Cloudinary's documented `fl_original` URL flag returns the stored original
+without Optimize by default delivery changes. All 15 original downloads matched
+the approved SHA-256 and byte size. Separately, all 15 normal delivery URLs
+returned HTTP 200, decoded as 1280×840 PNGs, and passed the operational visual
+comparison against the originals on white and black backgrounds (mean per-channel
+difference at most 3/255 and at most 1% of channel differences over 32/255).
+These are conservative automated checks, not a substitute for frontend review.
+See https://cloudinary.com/documentation/optimize_by_default_settings and
+https://cloudinary.com/documentation/transformation_reference.
+
+After renewed owner authorization, a fresh target-verified PostgreSQL archive
+passed listing and checksum checks; restoration remains untested. The bounded
+`service-image-association-resume.mjs` transaction reused all 15 existing READY
+records, made zero uploads and changed exactly 15 ServiceImage links. Independent
+read-only verification confirmed every original image ID, service association,
+alt text and order, and all three public service DTOs returned the matching
+absolute URLs. The public gallery images of 27 products and all five banner
+image URLs matched the prior recorded evidence. Admin and Customer visual
+acceptance remains separate and pending. OpenAPI and Postman remain 33 operations.
+The receipt is `%LOCALAPPDATA%/PixelStore/service-image-association-receipt-1798479302803.json`.
 
 ## Execution checkpoint — 2026-12-28
 
@@ -19,8 +42,9 @@ that all 15 original ServiceImage IDs, associations, URLs, public IDs, alt text
 and sort orders remain unchanged. The provider reports the first original at
 101324 bytes and a derived `f_auto` PNG at 35598 bytes, matching the observed
 delivery length. The mechanism selecting that derivative was not established.
-Do not repeat uploads or bypass the byte-integrity gate; investigate and resolve
-the delivery mismatch before a controlled continuation. Receipt:
+No uploads were repeated and the byte-integrity gate was retained for original
+assets using `fl_original`; normal optimized delivery was checked separately as
+described above. Earlier failed-attempt receipt:
 `%LOCALAPPDATA%/PixelStore/service-image-receipt-1798472274982.json`.
 
 The exact proposed records, original image hashes, prepared PNG hashes and sizes,
@@ -79,12 +103,14 @@ immediately before any authorized operation.
 
 The current Admin gallery PATCH keeps existing image IDs without changing their
 media, but adding a media ID creates a new ServiceImage row. It therefore cannot
-meet the requirement to retain all 15 IDs on its own. The bounded privileged
+meet the requirement to retain all 15 IDs on its own. The initial guarded upload
 workflow is `scripts/service-image-migration-run.mjs`; its core was verified on
 an isolated synthetic PostgreSQL instance with injected rollback, preservation
-and idempotent in-place update checks, and the exact production baseline passed
-a read-only dry run. A provider failure may leave PENDING media and requires
-manual reconciliation. A successful list of an archive does not prove restore.
+and idempotent in-place update checks. After that workflow stopped during delivery
+verification, `scripts/service-image-association-resume.mjs` performed the
+association-only continuation with the original and optimized checks above.
+A provider failure may leave PENDING media and requires manual reconciliation.
+A successful list of an archive does not prove restore.
 ServiceImage has no ManagedMedia foreign key; matching the authoritative READY
 `publicId` and `url` is necessary. No Prisma schema migration is indicated.
 
