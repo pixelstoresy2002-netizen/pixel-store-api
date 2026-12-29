@@ -23,7 +23,7 @@ const adminDeleteOperation = (summary: string, description: string, taxonomy = f
   security: [{ betterAuthCookie: [] }],
   ...(taxonomy ? { parameters: [{ name: 'kind', in: 'path', required: true, schema: { type: 'string', enum: ['categories', 'brands', 'use-case-tags'] } }] } : {}),
   requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AdminDeleteInput' } } } },
-  responses: { 200: jsonResponse('Deleted resource ID.', responseObject({ id: { type: 'string', format: 'uuid' } })), 400: errorResponse('INVALID_JSON or VALIDATION_ERROR.'), 401: errorResponse('ADMIN_AUTH_REQUIRED.'), 403: errorResponse('ADMIN_ORIGIN_DENIED or ADMIN_ACCESS_DENIED.'), 404: errorResponse('RESOURCE_NOT_FOUND.'), 409: errorResponse('RESOURCE_REFERENCED or RESOURCE_CONFLICT.'), 503: errorResponse('ADMIN_DELETE_UNAVAILABLE.') },
+  responses: { 200: jsonResponse('Deleted resource ID.', responseObject({ id: { type: 'string', format: 'uuid' } })), 400: errorResponse('INVALID_JSON or VALIDATION_ERROR.'), 401: errorResponse('ADMIN_AUTH_REQUIRED.'), 403: errorResponse('ADMIN_ORIGIN_DENIED or ADMIN_ACCESS_DENIED.'), 404: errorResponse('RESOURCE_NOT_FOUND.'), 409: errorResponse(taxonomy ? 'RESOURCE_REFERENCED or RESOURCE_CONFLICT.' : 'RESOURCE_CONFLICT.'), 503: errorResponse('ADMIN_DELETE_UNAVAILABLE.') },
 });
 
 const identifier = { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 120 };
