@@ -13,6 +13,15 @@ existing records. Rehearse and authorize production application separately;
 do not deploy this code before that migration. No production migration has been
 executed as part of this work.
 
+Before an owner-authorized production deployment, verify backup and recovery
+readiness, target identity, the existing migration history and the current
+`ManagedMedia_status_check` definition. Apply the reviewed migration with the
+approved Prisma production workflow, deploy the matching Backend, and then
+coordinate Admin rollout. Until Admin handles `DELETE_PENDING` and retry
+feedback, do not enable its media-delete control. Recheck the deployed version,
+OpenAPI and Postman after rollout. The constraint replacement takes a table lock;
+plan the maintenance window accordingly.
+
 | Resource | Create / read | Update | Removal | Coverage / Admin UI |
 | --- | --- | --- | --- | --- |
 | Products | POST / GET `/api/admin/products` | PATCH same path | DELETE same path | `admin-product-mutation-contract.test.ts`, `admin-delete.test.ts`, isolated PostgreSQL; current UI calls GET/POST/PATCH, no DELETE found |
