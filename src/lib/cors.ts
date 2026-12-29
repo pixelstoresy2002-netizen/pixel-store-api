@@ -1,4 +1,4 @@
-const allowedMethods = 'GET, POST, PATCH, OPTIONS';
+const allowedMethods = 'GET, POST, PATCH, DELETE, OPTIONS';
 const allowedHeaders = 'Content-Type, Authorization, Idempotency-Key';
 
 type Environment = Record<string, string | undefined>;

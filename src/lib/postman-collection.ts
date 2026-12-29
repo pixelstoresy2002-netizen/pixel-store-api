@@ -31,7 +31,7 @@ export function createPostmanCollection() {
   }
   return {
     info: { name: 'Pixel Store API', description: 'Generated from the OpenAPI document. Replace placeholder variables before use. Admin uses Better Auth cookies, not bearer tokens.', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
-    variable: [{ key: 'baseUrl', value: 'https://api.pixelstoreonline.com' }, { key: 'slug', value: 'replace-with-public-slug' }, { key: 'path', value: 'get-session' }, { key: 'kind', value: 'categories' }],
+    variable: [{ key: 'baseUrl', value: 'https://api.pixelstoreonline.com' }, { key: 'slug', value: 'replace-with-public-slug' }, { key: 'id', value: '11111111-1111-4111-8111-111111111111' }, { key: 'path', value: 'get-session' }, { key: 'kind', value: 'categories' }],
     item: [...groups].map(([name, item]) => ({ name, item })),
   };
 }

@@ -70,6 +70,7 @@ Reflect.set(globalThis, '__adminRequestTestAccess', async () => ({ authorization
 const { getAdminCustomerRequests } = await import('./admin-request-queries.ts');
 const { updateAdminCustomerRequest } = await import('./admin-request-mutations.ts');
 const { GET, PATCH } = await import('../../app/api/admin/customer-requests/route.ts');
+const { GET: GET_DETAIL } = await import('../../app/api/admin/customer-requests/[id]/route.ts');
 
 function reset(record: CustomerRequestRecord = variantRecord()) {
   records = [record]; beforeUpdate = record; afterUpdate = record;
@@ -77,6 +78,20 @@ function reset(record: CustomerRequestRecord = variantRecord()) {
   calls.count.length = 0; calls.findMany.length = 0; calls.findUnique.length = 0; calls.updateMany.length = 0; calls.variantReads = 0;
   authorization = 'APPROVED';
 }
+
+test('Admin detail enforces authorization and returns immutable historical snapshots', async () => {
+  reset();
+  const request = new Request('https://api.example.test');
+  const context = { params: Promise.resolve({ id: requestId }) };
+  authorization = 'ANONYMOUS'; assert.equal((await GET_DETAIL(request, context)).status, 401);
+  authorization = 'NOT_ALLOWLISTED'; assert.equal((await GET_DETAIL(request, context)).status, 403);
+  authorization = 'APPROVED';
+  const response = await GET_DETAIL(request, context); assert.equal(response.status, 200);
+  const item = (await response.json()).data.item;
+  assert.equal(item.variant.id, variantId); assert.equal(item.variant.value, '128 GB');
+  assert.equal(item.sypPriceSnapshot, '14400000');
+  assert.equal((await GET_DETAIL(request, { params: Promise.resolve({ id: 'bad' }) })).status, 400);
+});
 
 function assertSnapshotSelection() {
   assert.equal(calls.findMany.length, 1);

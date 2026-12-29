@@ -37,6 +37,8 @@ test('public product and offer presentation falls back to Arabic when English pr
   });
   assert.deepEqual(detail.name, { ar: 'منتج عربي', en: 'منتج عربي' });
   assert.deepEqual(detail.description, { ar: 'وصف عربي', en: 'وصف عربي' });
+  assert.equal(detail.effectivePriceUsdCents, 100);
+  assert.equal(detail.activeOffer, undefined);
   const offer = mapPublicOffer({
     id: 'offer-1', titleAr: 'عرض', titleEn: 'Offer', descriptionAr: null, descriptionEn: null, priceUsdCents: 90,
     startsAt: new Date('2026-01-01T00:00:00.000Z'), endsAt: new Date('2026-02-01T00:00:00.000Z'),

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getAdminAccess } from '@/lib/admin-auth';
+import { handleAdminDelete } from '@/lib/admin-delete-handler';
 import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import { adminBannerCreateSchema, adminBannerUpdateSchema } from '@/lib/admin-banner-contract';
 import { adminProductListInputFromSearchParams, adminProductPagination, normalizeAdminProductListInput } from '@/lib/admin-product-contract';
@@ -7,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { publicApiError, publicApiSuccess } from '@/lib/public-api-contract';
 
 export const dynamic = 'force-dynamic';
+export async function DELETE(request: Request) { return handleAdminDelete(request, 'banner'); }
 async function handle(request: Request, method: 'GET' | 'POST' | 'PATCH') {
   const requestId = randomUUID();
   const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'x-request-id': requestId } });

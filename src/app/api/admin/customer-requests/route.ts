@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { getAdminAccess } from '@/lib/admin-auth';
+import { handleAdminDelete } from '@/lib/admin-delete-handler';
 import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import {
   adminCustomerRequestListInputFromSearchParams,
@@ -11,6 +12,8 @@ import { getAdminCustomerRequests } from '@/lib/data/admin-request-queries';
 import { publicApiError, publicApiSuccess } from '@/lib/public-api-contract';
 
 export const dynamic = 'force-dynamic';
+
+export async function DELETE(request: Request) { return handleAdminDelete(request, 'customer-request'); }
 
 function json(body: unknown, requestId: string, status = 200) {
   return Response.json(body, { status, headers: { 'x-request-id': requestId } });

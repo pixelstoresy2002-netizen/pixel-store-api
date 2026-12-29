@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { getAdminAccess } from '@/lib/admin-auth';
+import { handleAdminDelete } from '@/lib/admin-delete-handler';
 import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import { adminProductCreateSchema, adminProductListInputFromSearchParams, adminProductReferencesRequested, adminProductUpdateSchema } from '@/lib/admin-product-contract';
 import { createAdminProduct, updateAdminProductMetadata } from '@/lib/data/admin-product-mutations';
@@ -8,6 +9,8 @@ import { getAdminProductReferences, getAdminProducts } from '@/lib/data/admin-pr
 import { publicApiError, publicApiSuccess } from '@/lib/public-api-contract';
 
 export const dynamic = 'force-dynamic';
+
+export async function DELETE(request: Request) { return handleAdminDelete(request, 'product'); }
 
 function json(body: unknown, requestId: string, status = 200) {
   return Response.json(body, { status, headers: { 'x-request-id': requestId } });

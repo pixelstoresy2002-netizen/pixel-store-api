@@ -1,5 +1,10 @@
 # Admin integration handoff — deployed pre-launch API
 
+**Local corrective release pending deployment:** complete resource coverage,
+DELETE payloads, authorization, reference conflicts, media recovery and the
+inquiry detail endpoint are documented in [ADMIN_CRUD_COVERAGE.md](ADMIN_CRUD_COVERAGE.md).
+The deployed contract remains authoritative until the owner deploys this release.
+
 On 2026-12-26, the deployed custom domain's [version endpoint](https://api.pixelstoreonline.com/api/version) reported `3aac5d78c763e7a0d5a36015e32cdd0285644aed`; all eight migrations were previously applied. The authoritative contracts are [OpenAPI](https://api.pixelstoreonline.com/openapi.json), [read-only Swagger](https://api.pixelstoreonline.com/docs), and [Postman](https://api.pixelstoreonline.com/postman-collection.json). See [LAP102_INTEGRATION_HANDOFF.md](LAP102_INTEGRATION_HANDOFF.md) for verified populated data and actual IDs.
 
 Use Better Auth allowlisted sessions and `credentials: include`; Admin mutations require the genuine allowed browser Origin. Handle 401/403, validation errors and optimistic concurrency 409 without exposing session material. An owner-operated isolated browser authenticated and passed a protected Admin read and the scoped request-update checks described below. The existing-media replay did not establish fresh provider-upload acceptance; direct LAP-102 provisioning is separate from authenticated Admin API acceptance.

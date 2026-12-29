@@ -1,6 +1,6 @@
 # Customer integration handoff — deployed pre-launch API
 
-The API base URL is `https://api.pixelstoreonline.com`. For the active release identity, use [GET /api/version](https://api.pixelstoreonline.com/api/version). Its [OpenAPI](https://api.pixelstoreonline.com/openapi.json) and [Postman collection](https://api.pixelstoreonline.com/postman-collection.json) describe 33 operations.
+The API base URL is `https://api.pixelstoreonline.com`. For the active release identity, use [GET /api/version](https://api.pixelstoreonline.com/api/version). Its [OpenAPI](https://api.pixelstoreonline.com/openapi.json) and [Postman collection](https://api.pixelstoreonline.com/postman-collection.json) describe the operations available on that release.
 
 The verified temporary variant-family slugs are `pixel-prelaunch-demo-family-a`, `pixel-prelaunch-demo-family-b`, and `pixel-prelaunch-demo-family-c`. Read each product detail to obtain the current stable variant IDs and image URLs; for example, family A's default option ID was `5c45e4ec-b1c2-403f-929d-beade6379021`. The verified [attribute filter](https://api.pixelstoreonline.com/api/catalog?attribute=62bf49dc-bad7-4cf2-b748-558776a8ffe7%3A208bdb44-a537-4063-90fd-ee3ba1dcaddb) returned `redragon-k617`. On 2026-12-26 the public content response included active temporary Redragon and Kingston offers ending 2027-01-24 UTC; determine current visibility from the API rather than hardcoding dates. The complete observed IDs and evidence also appear in the repository file `docs/LAP102_INTEGRATION_HANDOFF.md`.
 

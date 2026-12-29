@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getAdminAccess } from '@/lib/admin-auth';
+import { handleAdminDelete } from '@/lib/admin-delete-handler';
 import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import { adminProductListInputFromSearchParams, adminProductPagination, normalizeAdminProductListInput } from '@/lib/admin-product-contract';
 import { adminServiceCreateSchema, adminServiceUpdateSchema } from '@/lib/admin-service-contract';
@@ -7,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { publicApiError, publicApiSuccess } from '@/lib/public-api-contract';
 
 export const dynamic = 'force-dynamic';
+export async function DELETE(request: Request) { return handleAdminDelete(request, 'service'); }
 const select = { id: true, slug: true, nameAr: true, nameEn: true, descriptionAr: true, descriptionEn: true, shortDescriptionAr: true, shortDescriptionEn: true, highlights: true, workflowSteps: true, isActive: true, isFeatured: true, sortOrder: true, createdAt: true, updatedAt: true, images: { orderBy: [{ sortOrder: 'asc' as const }, { id: 'asc' as const }], select: { id: true, url: true, altAr: true, altEn: true, sortOrder: true } } };
 
 async function handle(request: Request, method: 'GET' | 'POST' | 'PATCH') {
@@ -65,13 +67,13 @@ async function handle(request: Request, method: 'GET' | 'POST' | 'PATCH') {
       }
       const item = await tx.storeService.findUnique({ where: { id }, select });
       return item ? { kind: 'updated', item } as const : { kind: 'not-found' } as const;
-    });
+    }, { isolationLevel: 'Serializable' });
     if (result.kind === 'not-found') return fail(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
     if (result.kind === 'invalid-gallery') return fail(400, 'INVALID_GALLERY', 'Gallery image or managed media reference is invalid.');
     if (result.kind === 'conflict') return fail(409, 'SERVICE_CONFLICT', 'Service changed; refresh before retrying.');
     return json(publicApiSuccess(requestId, { item: result.item }));
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') return fail(409, 'SERVICE_CONFLICT', 'Service slug already exists.');
+    if (typeof error === 'object' && error !== null && 'code' in error && (error.code === 'P2002' || error.code === 'P2034')) return fail(409, 'SERVICE_CONFLICT', 'Service slug or concurrent update conflicts.');
     return fail(503, 'ADMIN_SERVICES_UNAVAILABLE', 'Service data is temporarily unavailable.');
   }
 }

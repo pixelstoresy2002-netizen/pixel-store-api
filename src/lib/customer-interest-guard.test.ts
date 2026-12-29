@@ -31,3 +31,20 @@ test('production inquiry guard binds an HMAC, performs bounded cleanup and limit
     assert.match(seen[1].text, /LIMIT 20 FOR UPDATE SKIP LOCKED/u);
   } finally { if (previous === undefined) delete process.env.BETTER_AUTH_SECRET; else process.env.BETTER_AUTH_SECRET = previous; }
 });
+
+test('variant inquiries lock the selected identity before the product snapshot read', async () => {
+  const previous = process.env.BETTER_AUTH_SECRET;
+  const events: string[] = [];
+  try {
+    process.env.BETTER_AUTH_SECRET = 'test-secret-for-guard-unit-tests-only-123456';
+    const tx = {
+      $queryRaw: async (parts: TemplateStringsArray) => { const query = parts.join('?'); events.push(query); return query.includes('InquiryAttemptGuard') ? [{ attempts: 1 }] : []; },
+      $executeRaw: async () => 0,
+      product: { findFirst: async () => { events.push('product-read'); return null; } }, siteSettings: {}, customerRequest: {}, offer: {},
+    };
+    Reflect.set(Reflect.get(globalThis, '__guardPrisma'), '$transaction', async (callback: (tx: unknown) => Promise<unknown>) => callback(tx));
+    const variantId = '550e8400-e29b-41d4-a716-446655440001';
+    assert.deepEqual(await submitCustomerInterest({ ...input, variantId }), { status: 'unavailable' });
+    assert.match(events[1], /FOR KEY SHARE/u); assert.equal(events[2], 'product-read');
+  } finally { if (previous === undefined) delete process.env.BETTER_AUTH_SECRET; else process.env.BETTER_AUTH_SECRET = previous; }
+});

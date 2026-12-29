@@ -68,7 +68,7 @@ export const responseSchemas = {
   AdminServiceList: obj({ items: arr(ref('AdminService')), pagination: ref('Pagination') }),
   AdminOffer: obj({ id: str, productId: str, titleAr: str, titleEn: str, descriptionAr: nullableString, descriptionEn: nullableString, priceUsdCents: num, startsAt: dt, endsAt: dt, isEnabled: bool, isExclusive: bool, sortOrder: num, createdAt: dt, updatedAt: dt, state: { type: 'string', enum: ['DISABLED', 'SCHEDULED', 'ACTIVE', 'EXPIRED'] } }),
   AdminOfferList: obj({ items: arr(ref('AdminOffer')), pagination: ref('Pagination'), asOf: dt }),
-  AdminMediaRecord: obj({ id: str, publicId: str, url: nullableString, mimeType: str, sizeBytes: num, status: { type: 'string', enum: ['PENDING', 'READY'] }, createdAt: dt, updatedAt: dt }),
+  AdminMediaRecord: obj({ id: str, publicId: str, url: nullableString, mimeType: str, sizeBytes: num, status: { type: 'string', enum: ['PENDING', 'READY', 'DELETE_PENDING'] }, createdAt: dt, updatedAt: dt }),
   AdminMediaList: obj({ items: arr(ref('AdminMediaRecord')), pagination: ref('Pagination') }),
   AdminMediaCreated: obj({ id: str, publicId: str, url: str, mimeType: str, sizeBytes: num }),
   AdminBanner: obj({ id: str, kind: { type: 'string', enum: ['HERO', 'PROMO'] }, titleAr: str, titleEn: str, subtitleAr: nullableString, subtitleEn: nullableString, imageUrl: str, imagePublicId: str, destinationUrl: nullableString, destinationLabelAr: nullableString, destinationLabelEn: nullableString, isActive: bool, sortOrder: num, createdAt: dt, updatedAt: dt }),

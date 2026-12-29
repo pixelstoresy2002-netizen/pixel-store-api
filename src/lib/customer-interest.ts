@@ -11,7 +11,12 @@ export async function submitCustomerInterest(input: CustomerInterestInput): Prom
   const { prisma } = await import('@/lib/prisma');
   return submitCustomerInterestCore(input, {
     transaction: (callback, options) => prisma.$transaction((tx) => callback({
-      product: tx.product, siteSettings: tx.siteSettings, customerRequest: tx.customerRequest, offer: tx.offer,
+      product: { findFirst: async (args) => {
+        // Serialize physical variant removal with in-flight snapshot creation.
+        // RepeatableRead retries if a concurrent update changes this row.
+        if (input.variantId) await tx.$queryRaw`SELECT id FROM "ProductVariant" WHERE id = ${input.variantId}::uuid FOR KEY SHARE`;
+        return tx.product.findFirst(args);
+      } }, siteSettings: tx.siteSettings, customerRequest: tx.customerRequest, offer: tx.offer,
       inquiryGuard: { claim: async (phone) => {
         const key = createHmac('sha256', secret).update(`pixel-store:inquiry:v1:${phone}`).digest('hex');
         // Row contention under RepeatableRead forces a serialization retry before stale snapshots can be used.

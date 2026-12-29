@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getAdminAccess } from '@/lib/admin-auth';
+import { handleAdminMediaDelete } from '@/lib/admin-media-delete-handler';
 import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import { adminProductListInputFromSearchParams, adminProductPagination, normalizeAdminProductListInput } from '@/lib/admin-product-contract';
 import { cloudinaryTransport, MAX_IMAGE_BYTES, mediaConfig, uploadManagedMedia } from '@/lib/media-upload-core';
@@ -80,3 +81,4 @@ async function handle(request: Request, upload: boolean) {
 }
 export async function GET(request: Request) { return handle(request, false); }
 export async function POST(request: Request) { return handle(request, true); }
+export async function DELETE(request: Request) { return handleAdminMediaDelete(request); }

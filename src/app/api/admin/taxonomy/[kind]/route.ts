@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getAdminAccess } from '@/lib/admin-auth';
+import { handleAdminDelete } from '@/lib/admin-delete-handler';
 import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import { adminProductListInputFromSearchParams, adminProductPagination, normalizeAdminProductListInput } from '@/lib/admin-product-contract';
 import { isTaxonomyKind } from '@/lib/admin-taxonomy-contract';
@@ -74,3 +75,8 @@ async function mutate(request: Request, context: Context, update: boolean) {
 }
 export async function POST(request: Request, context: Context) { return mutate(request, context, false); }
 export async function PATCH(request: Request, context: Context) { return mutate(request, context, true); }
+export async function DELETE(request: Request, context: Context) {
+  const { kind } = await context.params;
+  if (!isTaxonomyKind(kind)) return handleAdminDelete(request, null);
+  return handleAdminDelete(request, kind === 'categories' ? 'category' : kind === 'brands' ? 'brand' : 'tag');
+}
