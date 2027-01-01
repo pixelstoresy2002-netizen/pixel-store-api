@@ -3,6 +3,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { taxonomyCreateWithKindSchema, taxonomyUpdateWithKindSchema, type TaxonomyKind } from '../admin-taxonomy-contract';
 import { normalizeAttributeIdentity } from '../product-attributes';
+import { isOwnedManagedMedia } from '../managed-media-ownership';
 
 async function validParent(tx: Prisma.TransactionClient, parentId: string | null | undefined, self?: string) {
   const visited = new Set<string>();
@@ -30,7 +31,7 @@ export async function mutateTaxonomy(kind: TaxonomyKind, body: unknown, update: 
           if (!await validParent(tx, value.parentId)) return { kind: 'invalid-parent' } as const;
           const { kind: ignored, mediaId, ...data } = value; void ignored;
           const media = mediaId ? await tx.managedMedia.findUnique({ where: { id: mediaId } }) : null;
-          if (mediaId && (!media || media.status !== 'READY' || !media.url)) return { kind: 'invalid-media' } as const;
+          if (mediaId && (!media || media.status !== 'READY' || !isOwnedManagedMedia(media))) return { kind: 'invalid-media' } as const;
           return { kind: 'created', item: await tx.category.create({ data: { ...data, ...(media ? { imageUrl: media.url, imagePublicId: media.publicId } : {}) } }) } as const;
         }
         if (value.kind === 'brands') {
@@ -50,7 +51,7 @@ export async function mutateTaxonomy(kind: TaxonomyKind, body: unknown, update: 
         if ((value.parentId !== undefined || value.isActive === true) && !await validParent(tx, value.parentId === undefined ? current.parentId : value.parentId, id)) return { kind: 'invalid-parent' } as const;
         const { kind: ignored, id: ignoredId, expectedUpdatedAt: ignoredVersion, mediaId, ...data } = value; void ignored; void ignoredId; void ignoredVersion;
         const media = mediaId ? await tx.managedMedia.findUnique({ where: { id: mediaId } }) : null;
-        if (mediaId && (!media || media.status !== 'READY' || !media.url)) return { kind: 'invalid-media' } as const;
+        if (mediaId && (!media || media.status !== 'READY' || !isOwnedManagedMedia(media))) return { kind: 'invalid-media' } as const;
         const mediaData = mediaId === undefined ? {} : mediaId === null ? { imageUrl: null, imagePublicId: null } : { imageUrl: media!.url, imagePublicId: media!.publicId };
         const changed = await tx.category.updateMany({ where: { id, updatedAt: current.updatedAt }, data: { ...data, ...mediaData } });
         if (!changed.count) return { kind: 'conflict' } as const;

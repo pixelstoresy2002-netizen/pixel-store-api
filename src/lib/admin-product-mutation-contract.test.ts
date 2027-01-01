@@ -3,8 +3,24 @@ import test from 'node:test';
 
 import { adminApiAuthorizationStatus } from './admin-api-authorization.ts';
 import { adminProductCreateSchema, adminProductUpdateSchema } from './admin-product-contract.ts';
+import { adminServiceCreateSchema, adminServiceUpdateSchema } from './admin-service-contract.ts';
+import { adminBannerCreateSchema, adminBannerUpdateSchema } from './admin-banner-contract.ts';
+import { adminOfferCreateSchema, adminOfferUpdateSchema } from './admin-offer-contract.ts';
+import { taxonomyCreateWithKindSchema, taxonomyUpdateWithKindSchema } from './admin-taxonomy-contract.ts';
 
 const id = '550e8400-e29b-41d4-a716-446655440000';
+
+test('all resource POST validators expose every editable top-level PATCH field', () => {
+  for (const [create, update] of [[adminProductCreateSchema, adminProductUpdateSchema], [adminServiceCreateSchema, adminServiceUpdateSchema], [adminBannerCreateSchema, adminBannerUpdateSchema], [adminOfferCreateSchema, adminOfferUpdateSchema]] as const) {
+    assert.deepEqual(Object.keys(update.shape).filter((key) => !['id', 'expectedUpdatedAt'].includes(key) && !(key in create.shape)), []);
+  }
+  for (const update of taxonomyUpdateWithKindSchema.options) {
+    const kind = update.shape.kind.value;
+    const create = taxonomyCreateWithKindSchema.options.find((option) => option.shape.kind.value === kind);
+    assert.ok(create);
+    assert.deepEqual(Object.keys(update.shape).filter((key) => !['id', 'expectedUpdatedAt'].includes(key) && !(key in create.shape)), []);
+  }
+});
 
 test('product POST accepts Arabic-first input and normalizes optional SKU and English content', () => {
   const parsed = adminProductCreateSchema.parse({
@@ -16,7 +32,7 @@ test('product POST accepts Arabic-first input and normalizes optional SKU and En
   assert.equal(parsed.nameEn, null);
   assert.equal(parsed.descriptionEn, null);
   assert.equal(adminProductCreateSchema.parse({ ...parsed, sku: 'PXL-001', nameEn: 'Product' }).sku, 'PXL-001');
-  assert.equal(adminProductCreateSchema.safeParse({ ...parsed, isActive: true }).success, false);
+  assert.equal(adminProductCreateSchema.safeParse({ ...parsed, isActive: true }).success, true);
   assert.equal(adminProductCreateSchema.safeParse({ ...parsed, priceUsdCents: -1 }).success, false);
   assert.equal(adminProductCreateSchema.safeParse({ ...parsed, categoryId: 'invalid' }).success, false);
 });

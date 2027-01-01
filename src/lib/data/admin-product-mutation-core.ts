@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { isOwnedManagedMedia } from '../managed-media-ownership.ts';
 import type {
   AdminProductCreateInput,
   AdminProductUpdateInput,
@@ -40,7 +42,7 @@ export type AdminProductTransactionClient = {
 };
 export type AdminProductTransactionRunner = { transaction<T>(callback: (tx: AdminProductTransactionClient) => Promise<T>): Promise<T> };
 export type ProductSkuGenerator = () => string;
-export type AdminProductCreateResult = { kind: 'created'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'conflict' };
+export type AdminProductCreateResult = { kind: 'created'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'invalid-tag' } | { kind: 'invalid-gallery' } | { kind: 'invalid-image' } | { kind: 'invalid-attribute' } | { kind: 'conflict' };
 export type AdminProductUpdateResult = { kind: 'updated'; item: ReturnType<typeof mapProductForAdmin> } | { kind: 'not-found' } | { kind: 'invalid-category' } | { kind: 'invalid-brand' } | { kind: 'invalid-tag' } | { kind: 'invalid-gallery' } | { kind: 'gallery-variant-conflict' } | { kind: 'invalid-variant' } | { kind: 'invalid-image' } | { kind: 'invalid-attribute' } | { kind: 'variant-public-release-required' } | { kind: 'variant-offer-conflict' } | { kind: 'product-offer-price-conflict' } | { kind: 'variant-disable-conflict' } | { kind: 'conflict' };
 
 const productRecordInclude = { category: true, brand: true, laptopSpecs: { select: { processor: true, memory: true, storage: true, display: true } }, images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 5 }, variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { image: { select: { id: true, url: true } } } }, useCaseTags: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }, attributes: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: { attributeDefinition: true, attributeValue: true } } };
@@ -98,7 +100,7 @@ async function prepareGallery(tx: AdminProductTransactionClient, productId: stri
   if (references.length > 0) return { kind: 'gallery-variant-conflict' } as const;
   const mediaIds = items.flatMap((item) => 'mediaId' in item ? [item.mediaId] : []);
   const media = await tx.managedMedia.findMany({ where: { id: { in: mediaIds }, status: 'READY' }, select: { id: true, publicId: true, url: true } });
-  if (media.length !== mediaIds.length || media.some((asset) => !asset.url)) return { kind: 'invalid-gallery' } as const;
+  if (media.length !== mediaIds.length || media.some((asset) => !isOwnedManagedMedia(asset))) return { kind: 'invalid-gallery' } as const;
   return { kind: 'prepared', items, existing, media } as const;
 }
 
@@ -194,28 +196,69 @@ export async function createAdminProductCore(
         if (!category?.isActive) return { kind: 'invalid-category' };
         const brand = await tx.brand.findUnique({ where: { id: input.brandId } });
         if (!brand?.isActive) return { kind: 'invalid-brand' };
-        const { variantConfiguration, ...productInput } = input;
+        const { variantConfiguration, galleryConfiguration, attributeConfiguration, useCaseTagIds, laptopSpecs, ...productInput } = input;
+        if (useCaseTagIds) {
+          if (!tx.useCaseTag) throw new Error('Tag transaction support is unavailable.');
+          const tags = await tx.useCaseTag.findMany({ where: { id: { in: useCaseTagIds }, isActive: true }, select: { id: true } });
+          if (tags.length !== useCaseTagIds.length) return { kind: 'invalid-tag' };
+        }
+        const galleryItems = galleryConfiguration?.items ?? [];
+        const mediaIds = galleryItems.map((item) => item.mediaId);
+        if (variantConfiguration?.variants.some((variant) => variant.imageMediaId && !mediaIds.includes(variant.imageMediaId))) return { kind: 'invalid-image' };
+        let media: Array<{ id: string; publicId: string; url: string | null }> = [];
+        if (galleryConfiguration) {
+          if (!tx.managedMedia || !tx.productImage?.create) throw new Error('Gallery transaction support is unavailable.');
+          media = await tx.managedMedia.findMany({ where: { id: { in: mediaIds }, status: 'READY' }, select: { id: true, publicId: true, url: true } });
+          if (media.length !== mediaIds.length || media.some((asset) => !isOwnedManagedMedia(asset))) return { kind: 'invalid-gallery' };
+        }
+        const productId = randomUUID();
+        const preparedAttributes = attributeConfiguration ? await prepareAttributes(tx, productId, attributeConfiguration.items, attributeConfiguration.createMissing !== false) : null;
+        if (attributeConfiguration && !preparedAttributes) return { kind: 'invalid-attribute' };
+        const needsFollowup = Boolean(galleryConfiguration || attributeConfiguration || laptopSpecs);
         const representative = variantConfiguration && resolveVariantRepresentativePricing(variantConfiguration.variants);
         const product = await tx.product.create({
           data: {
             ...productInput,
+            ...(needsFollowup ? { id: productId } : {}),
             sku,
+            slug: input.slug ?? `product-${sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`,
             descriptionAr: input.descriptionAr ?? input.nameAr,
             descriptionEn: input.descriptionEn ?? null,
-            stockStatus: representative?.stockStatus ?? 'IN_STOCK',
+            stockStatus: representative?.stockStatus ?? input.stockStatus ?? 'IN_STOCK',
+            ...(useCaseTagIds ? { useCaseTags: { connect: useCaseTagIds.map((id) => ({ id })) } } : {}),
             ...(variantConfiguration ? {
               isActive: false,
               variantAxisName: variantConfiguration.axisName,
-              variants: { create: variantConfiguration.variants.map((variant) => ({
-                ...variant,
+              ...(!galleryConfiguration ? { variants: { create: variantConfiguration.variants.map((variant) => ({
+                priceUsdCents: variant.priceUsdCents, stockStatus: variant.stockStatus, sortOrder: variant.sortOrder, isActive: variant.isActive,
                 value: variant.value.trim().replace(/\s+/gu, ' '),
                 normalizedValue: normalizeVariantValue(variant.value),
-              })) },
+              })) } } : {}),
             } : {}),
           },
           include: productRecordInclude,
         });
-        return { kind: 'created', item: mapProductForAdmin(product) };
+        if (!needsFollowup) return { kind: 'created', item: mapProductForAdmin(product) };
+        const imageIds = new Map<string, string>();
+        for (const [sortOrder, image] of galleryItems.entries()) {
+          const asset = media.find((entry) => entry.id === image.mediaId)!;
+          const created = await tx.productImage!.create!({ data: { productId, publicId: asset.publicId, url: asset.url, altAr: image.altAr ?? null, altEn: image.altEn ?? null, sortOrder } }) as { id: string };
+          imageIds.set(image.mediaId, created.id);
+        }
+        if (variantConfiguration && galleryConfiguration) {
+          if (!tx.productVariant) throw new Error('Variant transaction support is unavailable.');
+          for (const { imageMediaId, ...variant } of variantConfiguration.variants) {
+            await tx.productVariant.create({ data: { productId, ...variant, value: variant.value.trim().replace(/\s+/gu, ' '), normalizedValue: normalizeVariantValue(variant.value), imageId: imageMediaId ? imageIds.get(imageMediaId) : null } });
+          }
+        }
+        if (laptopSpecs) {
+          if (!tx.laptopSpecs) throw new Error('Specification transaction support is unavailable.');
+          await tx.laptopSpecs.upsert({ where: { productId }, create: { productId, ...laptopSpecs }, update: laptopSpecs });
+        }
+        if (preparedAttributes) await writeAttributes(tx, productId, preparedAttributes);
+        const complete = await productRecord(tx, productId);
+        if (!complete) throw new Error('Created product was not found in transaction.');
+        return { kind: 'created', item: mapProductForAdmin(complete) };
       });
     } catch (error) {
       if (serializationConflict(error)) return { kind: 'conflict' };

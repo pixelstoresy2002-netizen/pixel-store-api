@@ -27,7 +27,9 @@ const category = {
 };
 const brand = { findUnique: async () => ({ updatedAt, _count: otherReferences }), updateMany: async (args: unknown) => { writes.push(args); return { count: 1 }; }, findUniqueOrThrow: async () => ({ id }), create: async (args: unknown) => { writes.push(args); return { id }; } };
 const useCaseTag = { ...brand, update: async (args: unknown) => { writes.push(args); return { id }; } };
-const managedMedia = { findUnique: async () => assetReady ? { id: parent, status: 'READY', url: 'https://example.test/owned', publicId: 'owned' } : null };
+process.env.CLOUDINARY_CLOUD_NAME = 'demo';
+const mediaPublicId = `pixel-store/prelaunch/${parent}`, mediaUrl = `https://res.cloudinary.com/demo/image/upload/v1/${mediaPublicId}.png`;
+const managedMedia = { findUnique: async () => assetReady ? { id: parent, status: 'READY', url: mediaUrl, publicId: mediaPublicId } : null };
 Reflect.set(globalThis, '__taxonomyMutationPrisma', { $transaction: async (fn: (tx: unknown) => Promise<unknown>, options: unknown) => { assert.deepEqual(options, { isolationLevel: 'Serializable' }); return fn({ category, brand, useCaseTag, managedMedia }); } });
 const { mutateTaxonomy } = await import('./admin-taxonomy-mutations.ts');
 const base = { id, expectedUpdatedAt: updatedAt.toISOString() };
@@ -64,7 +66,7 @@ test('category image updates accept only READY managed assets and can detach wit
   assert.equal((await mutateTaxonomy('categories', { ...base, mediaId: parent }, true)).kind, 'invalid-media');
   assert.equal(writes.length, 0); assetReady = true;
   assert.equal((await mutateTaxonomy('categories', { ...base, mediaId: parent }, true)).kind, 'updated');
-  assert.deepEqual((writes[0] as { data: unknown }).data, { imageUrl: 'https://example.test/owned', imagePublicId: 'owned' });
+  assert.deepEqual((writes[0] as { data: unknown }).data, { imageUrl: mediaUrl, imagePublicId: mediaPublicId });
   assert.equal((await mutateTaxonomy('categories', { ...base, mediaId: null }, true)).kind, 'updated');
   assert.deepEqual((writes[1] as { data: unknown }).data, { imageUrl: null, imagePublicId: null });
 });

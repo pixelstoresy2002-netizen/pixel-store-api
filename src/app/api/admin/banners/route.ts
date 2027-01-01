@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getAdminAccess } from '@/lib/admin-auth';
+import { isOwnedManagedMedia } from '@/lib/managed-media-ownership';
 import { handleAdminDelete } from '@/lib/admin-delete-handler';
 import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import { adminBannerCreateSchema, adminBannerUpdateSchema } from '@/lib/admin-banner-contract';
@@ -48,7 +49,7 @@ async function handle(request: Request, method: 'GET' | 'POST' | 'PATCH') {
         if (total >= (targetKind === 'HERO' ? 5 : 2)) return { kind: 'limit' } as const;
       }
       const media = value.mediaId ? await tx.managedMedia.findUnique({ where: { id: value.mediaId } }) : null;
-      if (value.mediaId && (!media || media.status !== 'READY' || !media.url)) return { kind: 'invalid-media' } as const;
+      if (value.mediaId && (!media || media.status !== 'READY' || !isOwnedManagedMedia(media))) return { kind: 'invalid-media' } as const;
       if (!updating) {
         if (!media?.url) return { kind: 'invalid-media' } as const;
         const { mediaId, ...data } = value; void mediaId;

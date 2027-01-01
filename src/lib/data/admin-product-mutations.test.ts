@@ -52,6 +52,20 @@ test('creation validates references in its transaction and maps the created DTO'
   assert.deepEqual(calls, ['IN_STOCK']);
 });
 
+test('creation generates a slug from SKU and rejects a variant image outside the initial gallery before writing', async () => {
+  let writes = 0; let slug = '';
+  const tx: AdminProductTransactionClient = {
+    category: { findUnique: async () => ({ id, isActive: true }) }, brand: { findUnique: async () => ({ id, isActive: true }) },
+    product: { create: async (args: unknown) => { writes++; slug = (args as { data: { slug: string } }).data.slug; return record(); }, findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
+  };
+  const base = { nameAr: 'منتج', priceUsdCents: 1, categoryId: id, brandId: id };
+  assert.equal((await createAdminProduct(adminProductCreateSchema.parse(base), runner(tx), () => 'PXL-A_B')).kind, 'created');
+  assert.equal(slug, 'product-pxl-a-b');
+  const invalid = adminProductCreateSchema.parse({ ...base, variantConfiguration: { enabled: true, axisName: 'Size', variants: [{ value: 'S', priceUsdCents: 1, stockStatus: 'IN_STOCK', sortOrder: 0, isActive: true, imageMediaId: id }] } });
+  assert.equal((await createAdminProduct(invalid, runner(tx), () => 'PXL-2')).kind, 'invalid-image');
+  assert.equal(writes, 1);
+});
+
 test('creation generates an internal SKU, retries a generated collision, and preserves supplied SKU compatibility', async () => {
   const generated = ['PXL-GENERATED-A', 'PXL-GENERATED-B'];
   const attemptedSkus: string[] = [];

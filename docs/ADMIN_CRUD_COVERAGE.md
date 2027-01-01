@@ -107,3 +107,68 @@ record for reconciliation. No deletion of legacy local-demo assets is attempted.
 Canonical attribute definitions and values can be shared: product association
 replacement never deletes them. Independent definition/value administration and
 garbage collection are not provided by this API.
+
+## LAP-115: initial create/edit field parity (local, awaiting release)
+
+| Resource | Editable fields accepted on initial POST | Create-specific rules and PATCH semantics |
+| --- | --- | --- |
+| Product | SKU, slug, Arabic/English names and descriptions, categoryId, brandId, condition, stockStatus, priceUsdCents, isActive, isFeatured, isBestSeller, isNewArrival, sortOrder, useCaseTagIds, laptopSpecs, galleryConfiguration, attributeConfiguration, variantConfiguration | SKU and slug may be omitted for server generation. Existing callers remain valid. Simple products default active; variant families are created inactive, and `isActive: true` is rejected. Variant availability is derived from variants. Gallery items are distinct READY `mediaId`s; `imageMediaId` on an initial variant must match one of those items. Each ProductImage publicId remains unique. Initial attribute items must not contain an existing product-association `id`. |
+| Category | slug, nameAr, nameEn, parentId, mediaId, isActive, sortOrder | Parent must be active and valid; mediaId is READY or null. PATCH omission preserves parent/media and null clears them. |
+| Brand | slug, name, isActive, sortOrder | Normalized name is server-managed. |
+| Use-case tag | slug, nameAr, nameEn, categoryIds, isActive, sortOrder | Category references must be active and distinct. PATCH omission preserves associations; `[]` replaces them with none. |
+| Offer | productId, titles, descriptions, priceUsdCents, startsAt, endsAt, isEnabled, isExclusive, sortOrder | productId is fixed after creation. Existing price, time-window and variant-family restrictions remain in force. |
+| HERO/PROMO banner | kind, titles, subtitles, destination URL and labels, mediaId, isActive, sortOrder | Initial mediaId is required and must be READY. Existing destination and publication rules remain in force. |
+| Service | slug, bilingual names and descriptions, short descriptions, highlights, workflowSteps, isFeatured, isActive, sortOrder, galleryConfiguration | Defaults inactive. Initial gallery contains distinct READY media IDs, ordered by array position, maximum five. PATCH also accepts owned image IDs. |
+
+`id`, timestamps and `expectedUpdatedAt` are system/version fields; the version is required for PATCH only. On PATCH, omitted configurations preserve existing relations. `galleryConfiguration.items: []` or `attributeConfiguration.items: []` replaces that relation with an empty list; `laptopSpecs: null` removes the owned specification. Creating or editing an offer remains a separate operation with its own policy. `extraSpecs` is not an editable product input. All managed-media attachment writes use Serializable transactions and reject non-READY media; no media is deleted by detachment. Existing DELETE and historical snapshot rules remain unchanged. The pending LAP-113 production migration remains a separate release gate.
+
+Example complete hidden simple product (`categoryId`, `brandId`, `mediaId` and tag/attribute IDs below are placeholders for existing records):
+
+```json
+{"nameAr":"منتج تجريبي","nameEn":"Example","priceUsdCents":12000,"categoryId":"550e8400-e29b-41d4-a716-446655440001","brandId":"550e8400-e29b-41d4-a716-446655440002","isActive":false,"condition":"NEW","stockStatus":"IN_STOCK","isFeatured":true,"useCaseTagIds":[],"laptopSpecs":{"processor":"Example CPU"},"galleryConfiguration":{"items":[{"mediaId":"550e8400-e29b-41d4-a716-446655440003","altAr":"صورة"}]},"attributeConfiguration":{"items":[{"nameAr":"اللون","valueAr":"أسود","sortOrder":0}]}}
+```
+
+Example hidden variant family; the image reference resolves inside the same transaction:
+
+```json
+{"nameAr":"منتج بخيارات","priceUsdCents":12000,"categoryId":"550e8400-e29b-41d4-a716-446655440001","brandId":"550e8400-e29b-41d4-a716-446655440002","isActive":false,"galleryConfiguration":{"items":[{"mediaId":"550e8400-e29b-41d4-a716-446655440003","altAr":"صورة"}]},"variantConfiguration":{"enabled":true,"axisName":"السعة","variants":[{"value":"64 GB","priceUsdCents":12000,"stockStatus":"ON_REQUEST","imageMediaId":"550e8400-e29b-41d4-a716-446655440003","sortOrder":0,"isActive":true}]}}
+```
+
+Example service with gallery:
+
+```json
+{"slug":"example-service","nameAr":"خدمة","nameEn":"Service","descriptionAr":"وصف","descriptionEn":"Description","isActive":false,"highlights":[{"titleAr":"ميزة","titleEn":"Benefit","descriptionAr":"","descriptionEn":""}],"workflowSteps":[{"titleAr":"خطوة","titleEn":"Step","descriptionAr":"وصف","descriptionEn":"Description"}],"galleryConfiguration":{"items":[{"mediaId":"550e8400-e29b-41d4-a716-446655440003","altAr":"صورة","altEn":"Image"}]}}
+```
+
+### Field-level rules and defaults
+
+All editable keys below exist in both POST and PATCH. On PATCH an omitted key preserves its value and `id` plus `expectedUpdatedAt` are required. On POST IDs and timestamps are generated by the server. Unknown keys are rejected. Common slug format is lowercase ASCII words separated by hyphens, maximum 120; common `sortOrder` is an integer 0–10000.
+
+| Resource and fields | Initial POST behavior and validation | Null / empty / relation behavior |
+| --- | --- | --- |
+| Product `sku`, `slug` | Optional SKU: 1–100 ASCII letters, digits, `_` or `-`, beginning alphanumeric; blank SKU is omitted. Missing SKU is generated. Missing slug becomes `product-` plus a normalized SKU. | Existing explicit values remain supported; unique conflicts are reported. |
+| Product `nameAr`, `nameEn`, `descriptionAr`, `descriptionEn` | Arabic name required, max 200. Arabic description max 10000 and defaults to Arabic name. English name/description max 200/10000 and optional. | Empty English text normalizes to null; public/Admin bilingual display falls back to Arabic. Arabic input cannot be null or empty. |
+| Product `categoryId`, `brandId` | Both required UUIDs referencing active records. | Null and inactive/missing references are rejected. |
+| Product `priceUsdCents`, `condition`, `stockStatus` | Integer cents 0–100000000 required; condition defaults `NEW`, stock defaults `IN_STOCK` for simple products. | Variant stock is derived from active options; variant price is represented separately. No client currency conversion is accepted. |
+| Product `isActive`, `isFeatured`, `isBestSeller`, `isNewArrival`, `sortOrder` | Simple product defaults active, merchandising flags false and order zero. New variant family must be inactive; explicitly setting true is invalid. | The later publication gate remains authoritative. |
+| Product `useCaseTagIds` | Optional array of at most 20 distinct active UUIDs. | Omit or `[]` on create means no associations; PATCH omission preserves, `[]` clears. Null invalid. |
+| Product `laptopSpecs` | Optional object with at least one of processor, memory, storage, display; each text field max 200. | Empty strings normalize to null; null means no specification on POST, deletes on PATCH; `{}` invalid. |
+| Product `galleryConfiguration.items` | Optional ordered array of up to five distinct READY managed media IDs, each with optional Arabic/English alt up to 500. The first item is the cover. | Empty array means no gallery; null invalid. Existing ProductImage IDs are PATCH-only because they do not yet exist at POST. Existing media referenced by another ProductImage is rejected by its unique publicId constraint. |
+| Product `attributeConfiguration` | Optional `items` array (max 40) of definitionId/valueId UUID pairs or Arabic name/value plus optional English and required sortOrder. Name max 80, value max 160, order 0–10000. Duplicate definitions/normalized names are invalid. `createMissing` defaults true for existing text-client compatibility; false requires existing canonical entries. | Empty items mean no associations; null invalid. Initial association `id` is rejected; PATCH may use owned IDs. Foreign value/definition pairs and contradictory shared English identity are rejected. |
+| Product `variantConfiguration` | Optional enabled single axis, axisName 1–80, 1–100 variants with value 1–120, integer price 0–100000000, status, sortOrder and active flag. At least one must be active; normalized values unique. Each optional `imageMediaId` must occur in initial gallery. | Existing variant/image IDs are PATCH-only. Initial `enabled:false` is omitted instead; initial variant family is hidden. |
+| Category `slug`, `nameAr`, `nameEn`, `parentId`, `mediaId`, `sortOrder`, `isActive` | Slug and both names (1–200) required; parent must be an active valid hierarchy; media must be READY. Active defaults true, order zero. | Optional parent/media omitted or null means none on create; PATCH null clears and omission retains. |
+| Brand `slug`, `name`, `sortOrder`, `isActive` | Slug and name (1–200) required; normalized name is generated. Active defaults true, order zero. | Name and slug cannot be null or empty. Brand descriptions/logo/website are not editable by these routes. |
+| Use-case tag `slug`, `nameAr`, `nameEn`, `categoryIds`, `sortOrder`, `isActive` | Slug and both names (1–200) required; at most 100 distinct active category UUIDs. Active defaults true, order zero. | Omitted or `[]` means none on create; PATCH omission retains and `[]` clears; null invalid. |
+| Offer `productId`, `titleAr`, `titleEn`, `descriptionAr`, `descriptionEn`, `priceUsdCents`, `startsAt`, `endsAt`, `isEnabled`, `isExclusive`, `sortOrder` | Product UUID, bilingual titles (1–200), integer cents 0–100000000 and offset timestamps required. Start precedes end, price must be below simple product price; enabled windows cannot overlap. Enabled/exclusive default false and order zero. | Descriptions nullable, 1–10000 when present. `productId` is immutable after creation; offers on variant families remain prohibited. |
+| Banner `kind`, `titleAr`, `titleEn`, `subtitleAr`, `subtitleEn`, `destinationUrl`, `destinationLabelAr`, `destinationLabelEn`, `mediaId`, `isActive`, `sortOrder` | HERO/PROMO, bilingual titles 1–200 and READY media UUID required; max five HERO/two PROMO. Defaults inactive, order zero. Destinations restricted to `/`, `/catalog`, `/offers`, `/services`, `/contact`. | Subtitles nullable max 1000, labels nullable max 100, destination nullable; empty strings invalid. |
+| Service `slug`, `nameAr`, `nameEn`, `descriptionAr`, `descriptionEn`, `shortDescriptionAr`, `shortDescriptionEn`, `highlights`, `workflowSteps`, `isFeatured`, `isActive`, `sortOrder`, `galleryConfiguration` | Slug, bilingual names (1–200) and descriptions (1–10000) required. Short text max 1000. Up to 20 validated bilingual highlights and 20 workflow steps. Gallery rules mirror product initial gallery. Defaults inactive, not featured, order zero. | Short descriptions nullable; structured arrays can be empty but not null. Omitted gallery preserves it on PATCH; empty items detach. |
+
+Initial creation and subsequent mutations are authorized Admin operations, not public operations. Products, banners and services reference pre-existing managed assets; media upload is a separate controlled operation. No new endpoint is introduced. PostgreSQL schema fields not exposed by either write contract (including Product `extraSpecs` and taxonomy descriptions) are not newly editable. Product-level offers are separate records under the existing offer policy.
+
+### LAP-115 local acceptance evidence
+
+`scripts/admin-crud-postgres.test.mjs` starts an isolated local PostgreSQL instance and synthetic records. It exercises actual taxonomy POST/PATCH for category (parent/media set and clear), brand and tag (category connection/replacement); both banner kinds and offer POST/PATCH; actual service POST/PATCH including ordered bilingual gallery, structured content and stale version; product creation and PATCH with attributes, tags, laptop specs, merchandising and variant-to-image identity. It checks hidden product detail and catalog through the Customer route handlers, an active product while its creation transaction is paused, an injected image write rollback, missing/PENDING/DELETE_PENDING media rejection, and an invalid variant image. Existing parts of the same test cover DELETE references, historical inquiry snapshots, and concurrent serializable media attachment/deletion reservation. Separate isolated backend tests cover negative auth/origin, schema boundaries, legacy POST, PATCH/DELETE behavior, OpenAPI and generated Postman.
+
+The PostgreSQL suite reports resource-specific subtests in addition to its parent test; a pass count alone is not proof of every individual field. It does not by itself prove exhaustive every-field database readback, a production deployment, or authenticated frontend acceptance. LAP-113 remains the production release prerequisite.
+
+Managed-media attachment also verifies that the READY ledger record uses `pixel-store/prelaunch/<mediaId>` and that its HTTPS Cloudinary URL belongs to the configured `CLOUDINARY_CLOUD_NAME` and exact owned image path. The cloud name must therefore be configured wherever Admin media attachments run. Missing configuration, mismatched identity, another cloud and malformed or transformed URLs are rejected as invalid media/gallery references. This matches the existing managed-upload and deletion identity rules; it does not alter legacy images already attached to records.

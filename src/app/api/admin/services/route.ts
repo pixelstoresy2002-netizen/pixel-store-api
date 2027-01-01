@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getAdminAccess } from '@/lib/admin-auth';
+import { isOwnedManagedMedia } from '@/lib/managed-media-ownership';
 import { handleAdminDelete } from '@/lib/admin-delete-handler';
 import { adminApiAuthorizationStatus, adminMutationOriginStatus } from '@/lib/admin-api-authorization';
 import { adminProductListInputFromSearchParams, adminProductPagination, normalizeAdminProductListInput } from '@/lib/admin-product-contract';
@@ -35,7 +36,17 @@ async function handle(request: Request, method: 'GET' | 'POST' | 'PATCH') {
     if (method === 'POST') {
       const parsed = adminServiceCreateSchema.safeParse(body);
       if (!parsed.success) return fail(400, 'VALIDATION_ERROR', 'Service fields are invalid.');
-      const item = await prisma.storeService.create({ data: { ...parsed.data, isActive: parsed.data.isActive ?? false }, select });
+      const { galleryConfiguration, ...data } = parsed.data;
+      const result = await prisma.$transaction(async (tx) => {
+        const items = galleryConfiguration?.items ?? [];
+        const ids = items.map((image) => image.mediaId);
+        const media = ids.length ? await tx.managedMedia.findMany({ where: { id: { in: ids }, status: 'READY' }, select: { id: true, publicId: true, url: true } }) : [];
+        if (media.length !== ids.length || media.some((asset) => !isOwnedManagedMedia(asset))) return { kind: 'invalid-gallery' } as const;
+        const item = await tx.storeService.create({ data: { ...data, isActive: data.isActive ?? false, ...(items.length ? { images: { create: items.map((image, sortOrder) => { const asset = media.find((entry) => entry.id === image.mediaId)!; return { publicId: asset.publicId, url: asset.url!, altAr: image.altAr ?? null, altEn: image.altEn ?? null, sortOrder }; }) } } : {}) }, select });
+        return { kind: 'created', item } as const;
+      }, { isolationLevel: 'Serializable' });
+      if (result.kind === 'invalid-gallery') return fail(400, 'INVALID_GALLERY', 'Gallery image or managed media reference is invalid.');
+      const { item } = result;
       return json(publicApiSuccess(requestId, { item }), 201);
     }
     const parsed = adminServiceUpdateSchema.safeParse(body);
@@ -51,7 +62,7 @@ async function handle(request: Request, method: 'GET' | 'POST' | 'PATCH') {
       if (kept.some((imageId) => !existing.some((image) => image.id === imageId))) return { kind: 'invalid-gallery' } as const;
       const mediaIds = galleryConfiguration?.items.flatMap((item) => 'mediaId' in item ? [item.mediaId] : []) ?? [];
       const media = galleryConfiguration ? await tx.managedMedia.findMany({ where: { id: { in: mediaIds }, status: 'READY' }, select: { id: true, publicId: true, url: true } }) : [];
-      if (media.length !== mediaIds.length || media.some((asset) => !asset.url)) return { kind: 'invalid-gallery' } as const;
+      if (media.length !== mediaIds.length || media.some((asset) => !isOwnedManagedMedia(asset))) return { kind: 'invalid-gallery' } as const;
       const update = await tx.storeService.updateMany({ where: { id, updatedAt: current.updatedAt }, data: { ...data, ...(galleryConfiguration ? { updatedAt: new Date() } : {}) } });
       if (!update.count) return { kind: 'conflict' } as const;
       if (galleryConfiguration) {

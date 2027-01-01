@@ -62,6 +62,10 @@ export async function POST(request: Request) {
     if (result.kind === 'invalid-category' || result.kind === 'invalid-brand') {
       return json(publicApiError(requestId, { code: 'INVALID_REFERENCE', message: 'Category or brand was not found.' }), requestId, 404);
     }
+    if (result.kind === 'invalid-tag') return json(publicApiError(requestId, { code: 'INVALID_TAG', message: 'One or more use-case tags were not found or are inactive.' }), requestId, 400);
+    if (result.kind === 'invalid-gallery') return json(publicApiError(requestId, { code: 'INVALID_GALLERY', message: 'Gallery image or managed media reference is invalid.' }), requestId, 400);
+    if (result.kind === 'invalid-image') return json(publicApiError(requestId, { code: 'INVALID_VARIANT_IMAGE', message: 'Variant image must reference a media item in the product gallery.' }), requestId, 404);
+    if (result.kind === 'invalid-attribute') return json(publicApiError(requestId, { code: 'INVALID_ATTRIBUTE', message: 'Attribute association identifiers are invalid.' }), requestId, 400);
     if (result.kind === 'conflict') return json(publicApiError(requestId, { code: 'PRODUCT_CONFLICT', message: 'SKU or slug already exists.' }), requestId, 409);
     return json(publicApiSuccess(requestId, { item: result.item }), requestId, 201);
   } catch {

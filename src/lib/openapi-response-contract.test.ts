@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { mapProduct } from './data/design-adapters.ts';
 import { mapPublicProductDetail, mapPublicService, mapPublicOffer } from './data/public-content-contract.ts';
@@ -6,6 +7,8 @@ import { mapProductForAdmin } from './data/admin-product-contract.ts';
 import { mapCustomerRequestForAdmin } from './data/admin-contract.ts';
 import { openapiDocument } from './openapi.ts';
 import { customerInterestFailure } from './customer-interest-core.ts';
+import { adminProductCreateSchema, adminProductUpdateSchema, adminProductInitialGalleryConfigurationSchema } from './admin-product-contract.ts';
+import { adminServiceCreateSchema } from './admin-service-contract.ts';
 
 type Schema = { $ref?: string; type?: string | readonly string[]; properties?: Record<string, Schema>; required?: readonly string[]; items?: Schema; anyOf?: readonly Schema[]; enum?: readonly unknown[]; const?: unknown };
 function matches(schema: Schema, value: unknown): boolean {
@@ -28,6 +31,25 @@ const schemas = openapiDocument.components.schemas as Record<string, Schema>;
 const date = new Date('2026-01-01T00:00:00Z');
 const product = { id: 'id', slug: 'product', sku: 'P', nameAr: 'منتج', nameEn: null, descriptionAr: 'وصف', descriptionEn: null, priceUsdCents: 500, stockStatus: 'IN_STOCK' as const, condition: 'NEW' as const, isBestSeller: false, isNewArrival: false, isFeatured: false, isActive: true, createdAt: date, updatedAt: date, extraSpecs: null, category: { slug: 'category', parent: null }, brand: { slug: 'brand' }, useCaseTags: [], laptopSpecs: null, images: [], variantAxisName: 'Size', variants: [{ id: 'v', value: 'Large', priceUsdCents: 600, stockStatus: 'ON_REQUEST' as const, sortOrder: 0, isActive: true, image: null }] };
 const adminProduct = { ...product, category: { id: 'c', slug: 'category', nameAr: 'قسم', nameEn: 'Category' }, brand: { id: 'b', slug: 'brand', name: 'Brand' }, sortOrder: 0, images: [], variants: [] };
+
+test('initial create schemas cover editable product fields and document service gallery', () => {
+  const updateKeys = Object.keys(adminProductUpdateSchema.shape).filter((key) => !['id', 'expectedUpdatedAt'].includes(key));
+  assert.deepEqual(updateKeys.filter((key) => !(key in adminProductCreateSchema.shape)), []);
+  const documented = openapiDocument.components.schemas.AdminProductCreateInput.properties;
+  assert.deepEqual(Object.keys(adminProductCreateSchema.shape).filter((key) => !(key in documented)), []);
+  assert.ok('galleryConfiguration' in adminServiceCreateSchema.shape);
+  assert.equal(adminProductInitialGalleryConfigurationSchema.safeParse({ items: [{ id: '550e8400-e29b-41d4-a716-446655440000' }] }).success, false);
+});
+
+test('LAP-115 handoff create examples satisfy the actual production validators', () => {
+  const section = readFileSync('docs/ADMIN_CRUD_COVERAGE.md', 'utf8').split('## LAP-115:')[1];
+  assert.ok(section);
+  const examples = [...section.matchAll(/```json\s*([\s\S]*?)\s*```/gu)].map((match) => JSON.parse(match[1]));
+  assert.equal(examples.length, 3);
+  assert.equal(adminProductCreateSchema.safeParse(examples[0]).success, true);
+  assert.equal(adminProductCreateSchema.safeParse(examples[1]).success, true);
+  assert.equal(adminServiceCreateSchema.safeParse(examples[2]).success, true);
+});
 
 test('catalog and detail response schemas match real mapped variants and pagination', () => {
   const item = mapProduct(product);
