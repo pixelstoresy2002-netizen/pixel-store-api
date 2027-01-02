@@ -18,7 +18,7 @@ export function mediaConfig(env: Record<string, string | undefined>): MediaConfi
 }
 
 export type MediaLedger = {
-  reserve(data: { id: string; publicId: string; mimeType: ImageMime; sizeBytes: number; sha256: string }): Promise<{ kind: 'created' } | { kind: 'existing'; publicId: string; mimeType: string; sizeBytes: number; sha256: string; status: string; url: string | null }>;
+  reserve(data: { id: string; publicId: string; cloudName: string; mimeType: ImageMime; sizeBytes: number; sha256: string }): Promise<{ kind: 'created' } | { kind: 'existing'; id?: string; replayed?: boolean; publicId: string; mimeType: string; sizeBytes: number; sha256: string; status: string; url: string | null }>;
   complete(id: string, url: string): Promise<boolean>;
 };
 export type MediaTransport = (data: { bytes: Uint8Array; mimeType: ImageMime; publicId: string; config: MediaConfig }) => Promise<{ publicId: string; url: string } | null>;
@@ -30,11 +30,21 @@ export async function uploadManagedMedia(bytes: Uint8Array, mime: string, config
   const id = makeId();
   const publicId = `pixel-store/prelaunch/${id}`;
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const reservation = await ledger.reserve({ id, publicId, mimeType: mime, sizeBytes: bytes.length, sha256 });
+  const reservation = await ledger.reserve({ id, publicId, cloudName: config.cloudName, mimeType: mime, sizeBytes: bytes.length, sha256 });
   if (reservation.kind === 'existing') {
-    if (reservation.publicId !== publicId || reservation.mimeType !== mime || reservation.sizeBytes !== bytes.length || reservation.sha256 !== sha256) return { kind: 'conflict' } as const;
-    if (reservation.status === 'READY' && reservation.url) return { kind: 'created', item: { id, publicId, url: reservation.url, mimeType: mime, sizeBytes: bytes.length }, replayed: true } as const;
-    return { kind: 'pending', id } as const;
+    const existingId = reservation.id ?? id;
+    if (reservation.mimeType !== mime || reservation.sizeBytes !== bytes.length || reservation.sha256 !== sha256) return { kind: 'conflict' } as const;
+    if (reservation.publicId !== `pixel-store/prelaunch/${existingId}`) return { kind: 'ownership-conflict' } as const;
+    if (reservation.status === 'READY' && reservation.url) {
+      let url: URL;
+      try { url = new URL(reservation.url); } catch { return { kind: 'ownership-conflict' } as const; }
+      const prefix = `/${config.cloudName}/image/upload/`;
+      const path = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length).replace(/^v\d+\//u, '') : '';
+      const extensions = mime === 'image/jpeg' ? ['jpg', 'jpeg'] : mime === 'image/png' ? ['png'] : ['webp'];
+      if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com' || url.port || url.username || url.password || url.search || url.hash || !extensions.some((ext) => path === `${reservation.publicId}.${ext}`)) return { kind: 'ownership-conflict' } as const;
+      return { kind: 'created', item: { id: existingId, publicId: reservation.publicId, url: reservation.url, mimeType: mime, sizeBytes: bytes.length }, replayed: reservation.replayed ?? true, reused: reservation.replayed === false } as const;
+    }
+    return { kind: 'pending', id: existingId } as const;
   }
   try {
     const result = await transport({ bytes, mimeType: mime, publicId, config });

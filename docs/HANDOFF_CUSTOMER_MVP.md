@@ -8,4 +8,6 @@ The verified temporary variant-family slugs are `pixel-prelaunch-demo-family-a`,
 
 `POST /api/customer-interest` accepts productId, optional selected variantId, customerName, customerPhone and note. The server validates selection and availability and computes authoritative USD/SYP/rate snapshots. Handle the documented 400, 404, 409, 413, 429 and 503 envelopes; do not send client-calculated prices as authoritative values. The normalized-phone guard is not a complete defense against rotating numbers. Controlled live acceptance recorded two synthetic successes, ten duplicate responses and one rate-limit response; both marked records were cancelled and their snapshots verified.
 
+Local work adds an optional source-based guard, disabled by default and not yet deployed. If separately enabled after verifying the Vercel ingress, it can also produce the existing `429 RATE_LIMITED` response; the Customer contract and retry handling remain the same.
+
 The pre-launch exchange rate observed was 12500 SYP/USD; read current settings rather than hardcoding it. The three families, 15 illustrations and four offer records are explicitly temporary test data. Do not represent them as genuine commercial catalog content. Customer must not connect to Neon or receive Cloudinary credentials.

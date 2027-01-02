@@ -47,6 +47,26 @@ test('replaying an idempotency key reuses confirmed content and never repeats a 
   completed = false;
   assert.equal((await uploadManagedMedia(png, 'image/png', config, ledger, transport, () => id)).kind, 'pending'); assert.equal(uploads, 1);
 });
+test('a distinct request key can reuse the canonical owned READY asset without provider access', async () => {
+  let uploaded = 0;
+  const ledger: MediaLedger = {
+    reserve: async (data) => ({ kind: 'existing', id, replayed: false, publicId: `pixel-store/prelaunch/${id}`, mimeType: data.mimeType, sizeBytes: data.sizeBytes, sha256: data.sha256, status: 'READY', url: `https://res.cloudinary.com/demo/image/upload/v1/pixel-store/prelaunch/${id}.png` }),
+    complete: async () => { throw new Error('must not complete a replay'); },
+  };
+  const result = await uploadManagedMedia(png, 'image/png', config, ledger, async () => { uploaded++; return null; }, () => '550e8400-e29b-41d4-a716-446655440001');
+  assert.equal(result.kind, 'created'); assert.equal('reused' in result && result.reused, true); assert.equal(uploaded, 0);
+  if (result.kind === 'created') assert.equal(result.item.id, id);
+});
+test('provider success with failed persistence remains pending and never returns READY', async () => {
+  const ledger: MediaLedger = { reserve: async () => ({ kind: 'created' }), complete: async () => { throw new Error('synthetic database failure'); } };
+  const result = await uploadManagedMedia(png, 'image/png', config, ledger, async ({ publicId }) => ({ publicId, url: `https://res.cloudinary.com/demo/image/upload/v1/${publicId}.png` }), () => id);
+  assert.equal(result.kind, 'pending');
+});
+test('matching content with a foreign provider identity is never reused', async () => {
+  const ledger: MediaLedger = { reserve: async (data) => ({ kind: 'existing', id, replayed: false, publicId: `pixel-store/prelaunch/${id}`, mimeType: data.mimeType, sizeBytes: data.sizeBytes, sha256: data.sha256, status: 'READY', url: `https://res.cloudinary.com/foreign/image/upload/v1/pixel-store/prelaunch/${id}.png` }), complete: async () => false };
+  const result = await uploadManagedMedia(png, 'image/png', config, ledger, async () => { throw new Error('must not upload'); }, () => id);
+  assert.equal(result.kind, 'ownership-conflict');
+});
 test('Cloudinary transport submits only server-chosen upload parameters to the fixed provider endpoint', async () => {
   const original = globalThis.fetch;
   try {

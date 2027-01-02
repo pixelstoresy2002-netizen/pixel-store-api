@@ -34,4 +34,6 @@ test('offer update enforces concurrency and allows disabling an invalid legacy o
   assert.equal((await saveOffer(runner(tx), disable, start)).kind, 'updated');
   assert.deepEqual((writes[0] as { data: unknown }).data, { isEnabled: false });
   assert.deepEqual(await saveOffer({ transaction: async () => { throw { code: 'P2034' }; } }, input, start), { kind: 'conflict' });
+  assert.deepEqual(await saveOffer({ transaction: async () => { throw { cause: { originalCode: '40001', kind: 'TransactionWriteConflict' } }; } }, input, start), { kind: 'conflict' });
+  await assert.rejects(saveOffer({ transaction: async () => { throw { cause: { originalCode: '08006', kind: 'ConnectionError' } }; } }, input, start));
 });

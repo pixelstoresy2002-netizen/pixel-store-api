@@ -13,9 +13,10 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier.startsWith('.') && !/\.[a-z]+$/iu.test(specifier) && context.parentURL) { const candidate = new URL(`${specifier}.ts`, context.parentURL); if (existsSync(fileURLToPath(candidate))) return { url: candidate.href, shortCircuit: true }; }
   return nextResolve(specifier, context);
 } });
-let authorization = 'ANONYMOUS'; let databaseCalls = 0;
+let authorization = 'ANONYMOUS'; let databaseCalls = 0; let mediaListWhere: unknown;
 Reflect.set(globalThis, '__mediaAccess', async () => ({ authorization }));
-Reflect.set(globalThis, '__mediaPrisma', { managedMedia: { create: async () => { databaseCalls++; }, updateMany: async () => { databaseCalls++; return { count: 1 }; } }, $transaction: async () => { databaseCalls++; } });
+const mediaTx = { managedMedia: { create: async () => { databaseCalls++; }, findUnique: async () => null, count: async (args: { where: unknown }) => { mediaListWhere = args.where; return 0; }, findMany: async () => [] }, mediaUploadKey: { findUnique: async () => null, create: async () => {} }, mediaContentIdentity: { findUnique: async () => null, create: async () => {} } };
+Reflect.set(globalThis, '__mediaPrisma', { managedMedia: { updateMany: async () => { databaseCalls++; return { count: 1 }; } }, $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(mediaTx) });
 const { GET, POST } = await import('../../app/api/admin/media/route.ts');
 test('media route denies unauthorized access and rejects untrusted origin before DB or upload', async () => {
   const previous = process.env.ADMIN_ALLOWED_ORIGINS;
@@ -26,6 +27,13 @@ test('media route denies unauthorized access and rejects untrusted origin before
     authorization = 'APPROVED'; assert.equal((await POST(new Request('https://example.test', { method: 'POST', headers: { origin: 'https://untrusted.invalid' }, body: '{}' }))).status, 403);
     assert.equal(databaseCalls, 0);
   } finally { if (previous === undefined) delete process.env.ADMIN_ALLOWED_ORIGINS; else process.env.ADMIN_ALLOWED_ORIGINS = previous; }
+});
+test('media library filters READY with bounded pagination and rejects unsupported states', async () => {
+  authorization = 'APPROVED';
+  const response = await GET(new Request('https://example.test/api/admin/media?status=READY&limit=500'));
+  assert.equal(response.status, 200); assert.deepEqual(mediaListWhere, { status: 'READY' });
+  assert.equal((await response.json()).data.pagination.limit, 50);
+  assert.equal((await GET(new Request('https://example.test/api/admin/media?status=foreign'))).status, 400);
 });
 test('media route fails before ledger writes when Cloudinary is unconfigured', async () => {
   const keys = ['ADMIN_ALLOWED_ORIGINS', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'] as const;
@@ -59,6 +67,7 @@ test('media route reserves and completes an authenticated multipart upload using
     const response = await POST(new Request('https://example.test', { method: 'POST', headers: { origin: 'https://admin.example.test' }, body: form }));
     assert.equal(response.status, 201); assert.equal(databaseCalls, 2);
     const body = await response.json(); assert.match(body.data.item.publicId, /^pixel-store\/prelaunch\//u);
+    assert.equal(body.data.reused, false); assert.equal(body.data.replayed, false); assert.equal('sha256' in body.data.item, false);
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of keys) { if (before[key] === undefined) delete process.env[key]; else process.env[key] = before[key]; }

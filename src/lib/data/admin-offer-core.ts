@@ -40,6 +40,7 @@ export async function saveOffer(runner: OfferRunner, input: AdminOfferCreateInpu
     });
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && (error.code === 'P2034' || error.code === 'P2002')) return { kind: 'conflict' } as const;
+    if (typeof error === 'object' && error !== null && 'cause' in error && typeof error.cause === 'object' && error.cause !== null && 'originalCode' in error.cause && error.cause.originalCode === '40001' && 'kind' in error.cause && error.cause.kind === 'TransactionWriteConflict') return { kind: 'conflict' } as const;
     throw error;
   }
 }

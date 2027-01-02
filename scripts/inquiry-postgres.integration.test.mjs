@@ -45,7 +45,9 @@ test('real PostgreSQL guard serializes duplicates, persists snapshots and enforc
   assert.equal(identity[0].marker, marker); assert.equal(identity[0].neon_project, null);
   const unique = randomUUID(), categoryId = randomUUID(), brandId = randomUUID(), productId = randomUUID(), variantId = randomUUID();
   const originalSecret = process.env.BETTER_AUTH_SECRET;
+  const originalVercel = process.env.VERCEL, originalTrust = process.env.PIXEL_STORE_TRUST_VERCEL_IP;
   process.env.BETTER_AUTH_SECRET = 'isolated-postgres-inquiry-test-secret-123456';
+  delete process.env.PIXEL_STORE_TRUST_VERCEL_IP;
   try {
     await db.$executeRaw`DELETE FROM "InquiryAttemptGuard" WHERE "expiresAt" < timezone('UTC', clock_timestamp()) - interval '1 day'`;
     await db.category.create({ data: { id: categoryId, nameAr: 'اختبار', nameEn: 'Test', slug: `test-${unique}` } });
@@ -85,8 +87,24 @@ test('real PostgreSQL guard serializes duplicates, persists snapshots and enforc
     assert.equal((await submitCustomerInterest({ ...input, customerPhone: `${phone}1` })).status, 'success');
     const old = await db.$queryRaw`SELECT count(*)::integer AS count FROM "InquiryAttemptGuard" WHERE "expiresAt" < timezone('UTC', clock_timestamp()) - interval '1 day'`;
     assert.equal(old[0].count, 1);
+    process.env.VERCEL = '1'; process.env.PIXEL_STORE_TRUST_VERCEL_IP = 'enabled';
+    const source = '203.0.113.18', sourceRequest = new Request('https://api.example.test/', { headers: { 'x-vercel-forwarded-for': source } });
+    const sourceKey = createHmac('sha256', process.env.BETTER_AUTH_SECRET).update(`pixel-store:inquiry:source:v1:${source}`).digest('hex');
+    for (let i = 0; i < 10; i++) assert.equal((await submitCustomerInterest({ ...input, customerPhone: `${phone}${i}` }, sourceRequest)).status, 'success');
+    assert.equal((await submitCustomerInterest({ ...input, customerPhone: `${phone}10` }, sourceRequest)).status, 'rate-limited');
+    const [sourceGuard] = await db.$queryRaw`SELECT attempts FROM "InquiryAttemptGuard" WHERE "keyHash" = ${sourceKey}`; assert.equal(sourceGuard.attempts, 11);
+    await db.$executeRaw`UPDATE "InquiryAttemptGuard" SET "expiresAt" = timezone('UTC', clock_timestamp()) - interval '1 second' WHERE "keyHash" = ${sourceKey}`;
+    assert.equal((await submitCustomerInterest({ ...input, customerPhone: `${phone}11` }, sourceRequest)).status, 'success');
+    const secondSource = new Request('https://api.example.test/', { headers: { 'x-vercel-forwarded-for': '203.0.113.19' } });
+    const concurrent = await Promise.all([12, 13].map((i) => submitCustomerInterest({ ...input, customerPhone: `${phone}${i}` }, secondSource)));
+    assert.deepEqual(concurrent.map((item) => item.status).sort(), ['success', 'success']);
+    await db.$executeRaw`UPDATE "InquiryAttemptGuard" SET "expiresAt" = timezone('UTC', clock_timestamp()) - interval '2 days' WHERE "keyHash" = ${sourceKey}`;
+    assert.equal((await submitCustomerInterest({ ...input, customerPhone: `${phone}14` }, secondSource)).status, 'success');
+    assert.equal((await db.$queryRaw`SELECT count(*)::integer AS count FROM "InquiryAttemptGuard" WHERE "keyHash" = ${sourceKey}`)[0].count, 0);
   } finally {
     if (originalSecret === undefined) delete process.env.BETTER_AUTH_SECRET; else process.env.BETTER_AUTH_SECRET = originalSecret;
+    if (originalVercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = originalVercel;
+    if (originalTrust === undefined) delete process.env.PIXEL_STORE_TRUST_VERCEL_IP; else process.env.PIXEL_STORE_TRUST_VERCEL_IP = originalTrust;
     await Promise.all(clients.map((client) => client.$disconnect()));
   }
 });

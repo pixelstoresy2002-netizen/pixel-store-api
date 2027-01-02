@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     return json(publicApiError(requestId, { code: 'INVALID_JSON', message: 'Request body must be valid JSON.' }), requestId, 400);
   }
 
-  const result = await submitCustomerInterest(input);
+  const result = await submitCustomerInterest(input, request);
   if (result.status === 'success') {
     return json(publicApiSuccess(requestId, { status: 'success', priceUsdCents: result.priceUsdCents, ...(result.variantId ? { variantId: result.variantId } : {}) }), requestId, 201);
   }

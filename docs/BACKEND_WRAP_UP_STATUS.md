@@ -26,7 +26,7 @@ Final local checks passed: Prisma validate/generate with placeholder database co
 ## Open decisions and limits
 
 - `npm audit --omit=dev` reports four high entries: Effect 3.20.0 and mysql2 3.24.4 plus their Prisma parent entries. A separately tested override candidate to Effect 3.22.1/mysql2 3.25.0 is in `security-override-candidate.patch`; Prisma 7.10.1 pins the older versions, so vendor compatibility is not established. It remains unapplied. See `DEPENDENCY_SECURITY.md` for applicability and owner decision.
-- Inquiry rate limiting is keyed by normalized phone. Rotating phone numbers bypass the per-phone guard; production proxy topology and Vercel Firewall configuration need owner review before choosing any network-based control. No new infrastructure or rule was enabled.
+- The deployed inquiry limit is keyed by normalized phone; rotating numbers bypass it. A local optional source limit is disabled by default and not deployed. Before enabling it, verify the real Vercel ingress and proxy topology, shared-network impact and WAF policy; see `DEPENDENCY_SECURITY.md`. It does not stop distributed-address abuse and is not an edge DDoS defense. No Vercel rule or configuration was changed.
 - The newest pre-acceptance database archive passed checksum and archive listing; restoration remains untested. A prior local restore/cleanup attempt was rejected by automatic policy review before execution, `blocked by policy`; it was not retried. The owner-operated isolated procedure is `OWNER_LOCAL_RESTORE_PROCEDURE.md`.
 - The catalog remains bounded at 10,000 matching families, failing closed. Representative pricing, ordering and shared-snapshot behavior have isolated tests; no large-scale production benchmark was performed.
 

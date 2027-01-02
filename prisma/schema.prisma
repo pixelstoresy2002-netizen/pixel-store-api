@@ -65,7 +65,7 @@ model Category {
   descriptionAr String?
   descriptionEn String?
   imageUrl      String?
-  imagePublicId String?  @unique
+  imagePublicId String?
   sortOrder     Int      @default(0)
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
@@ -79,6 +79,7 @@ model Category {
 
   @@index([parentId, isActive, sortOrder])
   @@index([isActive, sortOrder])
+  @@index([imagePublicId])
 }
 
 model Brand {
@@ -89,7 +90,7 @@ model Brand {
   descriptionAr  String?
   descriptionEn  String?
   logoUrl        String?
-  logoPublicId   String?  @unique
+  logoPublicId   String?
   websiteUrl     String?
   sortOrder      Int      @default(0)
   isActive       Boolean  @default(true)
@@ -99,6 +100,7 @@ model Brand {
   products Product[]
 
   @@index([isActive, sortOrder])
+  @@index([logoPublicId])
 }
 
 model UseCaseTag {
@@ -178,7 +180,7 @@ model LaptopSpecs {
 model ProductImage {
   id        String   @id @default(uuid()) @db.Uuid
   productId String   @db.Uuid
-  publicId  String   @unique
+  publicId  String
   url       String
   altAr     String?
   altEn     String?
@@ -189,6 +191,8 @@ model ProductImage {
   variantImages ProductVariant[] @relation("ProductVariantImage")
 
   @@unique([productId, sortOrder])
+  @@unique([productId, publicId])
+  @@index([publicId])
 }
 
 /// Server-created Cloudinary uploads. Pending records require manual reconciliation.
@@ -203,7 +207,30 @@ model ManagedMedia {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  contentIdentity MediaContentIdentity?
+  uploadKeys MediaUploadKey[]
+
   @@index([status, createdAt])
+}
+
+/// Only verified original upload bytes are registered. Legacy rows remain unindexed.
+model MediaContentIdentity {
+  cloudName String
+  sha256 String @db.Char(64)
+  mediaId String @unique @db.Uuid
+  media ManagedMedia @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@id([cloudName, sha256])
+}
+
+/// Multiple request idempotency keys may point to one managed original.
+model MediaUploadKey {
+  id String @id @db.Uuid
+  mediaId String @db.Uuid
+  media ManagedMedia @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([mediaId])
 }
 
 /// A product may expose one administrator-defined option axis (for example, Capacity).
@@ -311,7 +338,7 @@ model HomepageBanner {
   subtitleAr         String?
   subtitleEn         String?
   imageUrl           String
-  imagePublicId      String             @unique
+  imagePublicId      String
   destinationUrl     String?
   destinationLabelAr String?
   destinationLabelEn String?
@@ -321,6 +348,7 @@ model HomepageBanner {
   updatedAt          DateTime           @updatedAt
 
   @@index([kind, isActive, sortOrder])
+  @@index([imagePublicId])
 }
 
 /// highlights and workflowSteps are validated as bilingual structured JSON
@@ -350,7 +378,7 @@ model StoreService {
 model ServiceImage {
   id        String   @id @default(uuid()) @db.Uuid
   serviceId String   @db.Uuid
-  publicId  String   @unique
+  publicId  String
   url       String
   altAr     String?
   altEn     String?
@@ -360,6 +388,8 @@ model ServiceImage {
   service StoreService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
   @@unique([serviceId, sortOrder])
+  @@unique([serviceId, publicId])
+  @@index([publicId])
 }
 
 model CustomerRequest {

@@ -48,3 +48,11 @@ test('Postman create description and OpenAPI expose the atomic hidden-variant co
   assert.ok(update?.request.body);
   assert.ok(adminProductUpdateSchema.parse(JSON.parse(update.request.body.raw)).variantConfiguration);
 });
+
+test('inquiry documentation and generated Postman describe the optional source guard consistently', () => {
+  const description = openapiDocument.paths['/api/customer-interest'].post.description;
+  assert.match(description, /disabled by default/u);
+  const requests = createPostmanCollection().item.flatMap(group => group.item) as Array<{ request: { method: string; url: { raw: string }; description: string } }>;
+  const inquiry = requests.find(({ request }) => request.method === 'POST' && request.url.raw === '{{baseUrl}}/api/customer-interest');
+  assert.ok(inquiry); assert.match(inquiry.request.description, /disabled by default/u);
+});
